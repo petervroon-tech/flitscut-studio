@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.2';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.2';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.2';
 
 const PRESETS = {
   flitsend: {
@@ -182,6 +182,42 @@ const PRESETS = {
     audioLowpass: 14000,
     audioGate: -50,
     audioCompression: 0.5
+  },
+  moody: {
+    spatialDenoise: 0.45,
+    temporalDenoise: 0.22,
+    sharpen: 0.5,
+    flashIntensity: 0.28,
+    zoomPunch: 0.32,
+    rgbSplit: 0.0,
+    shake: 0.0,
+    effectDecay: 0.32,
+    saturation: 0.78,
+    contrast: 1.28,
+    bloom: 0.25,
+    audioDenoiseEnabled: true,
+    audioHighpass: 80,
+    audioLowpass: 13000,
+    audioGate: -52,
+    audioCompression: 0.48
+  },
+  cleanaesthetic: {
+    spatialDenoise: 0.55,
+    temporalDenoise: 0.25,
+    sharpen: 0.45,
+    flashIntensity: 0.15,
+    zoomPunch: 0.18,
+    rgbSplit: 0.0,
+    shake: 0.0,
+    effectDecay: 0.3,
+    saturation: 0.94,
+    contrast: 1.04,
+    bloom: 0.16,
+    audioDenoiseEnabled: true,
+    audioHighpass: 100,
+    audioLowpass: 12500,
+    audioGate: -46,
+    audioCompression: 0.52
   },
   reset: {
     spatialDenoise: 0.0,
@@ -1695,7 +1731,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.2').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
