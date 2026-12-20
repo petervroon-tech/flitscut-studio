@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js';
-import { AudioNoiseProcessor } from './audio-processor.js';
-import { generateDemoVideoBlob } from './demo-generator.js';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.3';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.3';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.3';
 
 const PRESETS = {
   flitsend: {
@@ -192,9 +192,20 @@ class FlitsCutApp {
   }
 
   _bindEvents() {
-    // Refresh button (cache-busting reload for iPhone/iPad PWA)
-    this.el.btnRefresh.addEventListener('click', () => {
-      window.location.href = window.location.pathname + '?v=' + Date.now();
+    // Refresh button (cache-busting reload for iPhone/iPad Safari & PWA)
+    this.el.btnRefresh.addEventListener('click', async () => {
+      this.el.btnRefresh.disabled = true;
+      this.el.btnRefresh.textContent = '⏳...';
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        await fetch(window.location.pathname + '?nocache=' + Date.now(), { cache: 'reload' });
+      } catch (_) {
+        // ignore fetch errors
+      }
+      window.location.replace(window.location.pathname + '?v=' + Date.now());
     });
 
     // Help Modal
