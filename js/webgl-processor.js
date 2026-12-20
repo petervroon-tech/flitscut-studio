@@ -67,9 +67,9 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
   if (strength <= 0.01) return center;
 
   float centerLuma = luma(center);
-  float sigmaS = 1.1 + strength * 1.8;
-  float sigmaL = 0.035 + strength * 0.095; // Tight luma edge preservation (prevents woolly look)
-  float sigmaC = 0.07 + strength * 0.18;   // Stronger chroma noise suppression
+  float sigmaS = 0.95 + strength * 1.25;
+  float sigmaL = 0.025 + strength * 0.065; // Ultra-tight luma edge preservation
+  float sigmaC = 0.028 + strength * 0.065; // Tight chroma edge preservation (prevents red/color bleed)
   float invTwoSigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS);
   float invTwoSigmaL2 = 1.0 / (2.0 * sigmaL * sigmaL);
   float invTwoSigmaC2 = 1.0 / (2.0 * sigmaC * sigmaC);
@@ -79,7 +79,7 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
   vec3 softSum = vec3(0.0);
   float softWeightSum = 0.0;
 
-  float stepScale = 0.85 + strength * 0.45;
+  float stepScale = 0.72 + strength * 0.28;
 
   for (int x = -2; x <= 2; x++) {
     for (int y = -2; y <= 2; y++) {
@@ -90,7 +90,8 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
       float sLuma = luma(sampleCol);
       float dL = sLuma - centerLuma;
       vec3 dC = (sampleCol - vec3(sLuma)) - (center - vec3(centerLuma));
-      float chromaDist2 = dot(dC, dC);
+      vec3 dRGB = sampleCol - center;
+      float chromaDist2 = dot(dC, dC) + dot(dRGB, dRGB) * 0.65;
 
       float w = exp(-dist2 * invTwoSigmaS2 - (dL * dL) * invTwoSigmaL2 - chromaDist2 * invTwoSigmaC2);
       sum += sampleCol * w;
@@ -138,12 +139,11 @@ void main() {
     col = mix(col, vec3(r, col.g, b), clamp(u_impulse * 1.2, 0.0, 1.0));
   }
 
-  // 4. Anti-woolly Edge-Aware Clarity & Sharpen (uses denoised detail, never re-adds noise)
+  // 4. Crisp Fresh Edge-Aware Clarity & Sharpen (uses denoised detail, never re-adds noise)
   if (u_sharpen > 0.01 || u_spatialDenoise > 0.05) {
     vec3 detail = col - softMean;
-    // Gate out flat-area micro-noise, boost real edges & textures cleanly
-    float edgeMask = smoothstep(0.012, 0.075, length(detail));
-    float clarityAmt = (u_spatialDenoise * 0.35) + (u_sharpen * 1.25);
+    float edgeMask = smoothstep(0.006, 0.045, length(detail));
+    float clarityAmt = (u_spatialDenoise * 0.55) + (u_sharpen * 1.4);
     col = clamp(col + detail * edgeMask * clarityAmt, 0.0, 1.0);
   }
 
