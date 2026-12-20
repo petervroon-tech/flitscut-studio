@@ -184,11 +184,27 @@ class FlitsCutApp {
       exportOverlay: document.getElementById('exportOverlay'),
       exportProgressBar: document.getElementById('exportProgressBar'),
       exportStatusText: document.getElementById('exportStatusText'),
-      btnCancelExport: document.getElementById('btnCancelExport')
+      btnCancelExport: document.getElementById('btnCancelExport'),
+      btnHelp: document.getElementById('btnHelp'),
+      btnCloseHelp: document.getElementById('btnCloseHelp'),
+      helpModal: document.getElementById('helpModal')
     };
   }
 
   _bindEvents() {
+    // Help Modal
+    this.el.btnHelp.addEventListener('click', () => {
+      this.el.helpModal.style.display = 'flex';
+    });
+    this.el.btnCloseHelp.addEventListener('click', () => {
+      this.el.helpModal.style.display = 'none';
+    });
+    this.el.helpModal.addEventListener('click', (e) => {
+      if (e.target === this.el.helpModal) {
+        this.el.helpModal.style.display = 'none';
+      }
+    });
+
     // Tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

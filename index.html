@@ -18,7 +18,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio</h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.5.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -33,6 +33,9 @@
       </div>
 
       <div class="actions-bar">
+        <button id="btnHelp" class="btn btn-ghost btn-sm" title="Handleiding &amp; Tips">
+          ❓ Help
+        </button>
         <button id="btnDemo" class="btn btn-secondary" title="Genereer een testvideo met ruis en beats">
           🎬 Demo Clip
         </button>
@@ -418,6 +421,47 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="helpModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>FlitsCut Studio — Handleiding</h2>
+          <span class="subtitle">Versie 1.5.0 • Lokale GPU &amp; Audio Editor</span>
+        </div>
+        <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body">
+        <section>
+          <h3>1. Video openen (Desktop, iPad &amp; iPhone)</h3>
+          <p>Klik op <strong>📁 Video Openen</strong> (of sleep een video in het venster). Grote video's (5 min+) worden direct gestreamd zonder het werkgeheugen vol te laden. Op iPhone/iPad wordt de verwerkingsresolutie automatisch op maximaal 960px gehouden zodat Safari soepel blijft draaien.</p>
+        </section>
+        <section>
+          <h3>2. 🧹 Ruisonderdrukking (Helder &amp; Fris)</h3>
+          <ul>
+            <li><strong>Ruimtelijke Denoise:</strong> Verwijdert korrel en kleurruis met strakke RGB/luma-randbewaking zodat rode en felle objecten scherp blijven.</li>
+            <li><strong>Temporele Denoise:</strong> Stabiliseert flikkerende ruis tussen frames.</li>
+            <li><strong>Detailherstel / Verscherping:</strong> Haalt randen en structuren fris op zonder ruis terug te brengen.</li>
+            <li><strong>Audio Ruisonderdrukking:</strong> High-pass (brom/wind), Low-pass (sis), Noise Gate (stilt achtergrondruis) en stem-compressie.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>3. ⚡ Flitsende Beelden</h3>
+          <p>Plaats markers met <strong>⚡ Flits Marker (F)</strong>, dubbelklik op de tijdlijn, of gebruik <strong>🥁 Auto-Flits op BPM</strong> / <strong>🎵 Detecteer Audio Peaks</strong>. Elke marker triggert Flits-burst, Zoom Punch, RGB Split en Camera Shake.</p>
+        </section>
+        <section>
+          <h3>4. 📱 Socials &amp; Auto Highlights</h3>
+          <p>Kies je beeldformaat (<strong>9:16 TikTok/Reels</strong>, <strong>4:5 Instagram</strong>, <strong>1:1</strong>, <strong>16:9</strong>) en klik op <strong>✨ Genereer Highlight Reel</strong> (15s, 30s of 60s). De editor kiest automatisch de meest dynamische momenten, zet er flits-overgangen tussen en exporteert ze samen tot één clip.</p>
+        </section>
+        <section>
+          <h3>5. ⬇ Exporteren &amp; Sneltoetsen</h3>
+          <p>Klik op <strong>⬇ Exporteren</strong> voor een kant-en-klare <code>.mp4</code> (iPhone/iPad Safari) of <code>.webm</code> (Desktop).<br/>
+          Sneltoetsen: <kbd>Spatie</kbd> Afspelen/Pauze • <kbd>F</kbd> Flits-marker • <kbd>C</kbd> Voor/Na vergelijking • <kbd>←</kbd>/<kbd>→</kbd> 0.5s springen.</p>
+        </section>
+      </div>
+    </div>
   </div>
 
   <!-- Hidden source video element -->
