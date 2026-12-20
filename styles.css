@@ -459,7 +459,7 @@ body {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel-alt);
 }
@@ -884,4 +884,26 @@ kbd {
   .volume-control {
     width: 90px;
   }
+}
+
+/* Social Aspect Grid & Highlight Timeline Blocks */
+.aspect-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.highlights-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.highlight-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(6, 182, 212, 0.24);
+  border-left: 2px solid var(--cyan);
+  border-right: 2px solid var(--cyan);
 }

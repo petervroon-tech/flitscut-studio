@@ -118,9 +118,10 @@
       <!-- Right: Inspector Panels -->
       <aside class="inspector-pane">
         <div class="tabs">
-          <button class="tab-btn active" data-tab="denoise">🧹 Ruisonderdrukking</button>
+          <button class="tab-btn active" data-tab="denoise">🧹 Ruis</button>
           <button class="tab-btn" data-tab="flash">⚡ Flitsend</button>
-          <button class="tab-btn" data-tab="timing">✂️ Snelheid &amp; Knip</button>
+          <button class="tab-btn" data-tab="socials">📱 Socials</button>
+          <button class="tab-btn" data-tab="timing">✂️ Knip</button>
         </div>
 
         <!-- Tab 1: Noise Reduction (Video & Audio) -->
@@ -305,7 +306,54 @@
           </div>
         </div>
 
-        <!-- Tab 3: Timing & Cut -->
+        <!-- Tab 3: Socials & Auto Highlights -->
+        <div class="tab-content" id="tab-socials">
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Social Media Formaat</h3>
+              <span class="hint">Auto-Crop</span>
+            </div>
+            <p class="help-text">Kies direct het juiste beeldformaat voor jouw platform (vult het scherm zonder zwarte randen).</p>
+            <div class="aspect-grid">
+              <button class="chip active" data-aspect="original">🎞️ Origineel</button>
+              <button class="chip" data-aspect="9:16">📱 9:16 TikTok / Reels</button>
+              <button class="chip" data-aspect="4:5">📸 4:5 Instagram</button>
+              <button class="chip" data-aspect="1:1">⬛ 1:1 Vierkant</button>
+              <button class="chip" data-aspect="16:9">📺 16:9 YouTube</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Auto Highlights Samenstellen</h3>
+              <span class="hint">AI/Actie Scan</span>
+            </div>
+            <p class="help-text">Zoekt automatisch de meest dynamische momenten uit je video en voegt ze samen tot één flitsende social-clip.</p>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Doelduur van de Social Clip</span>
+                <span class="val" id="valHighlightDuration">30s</span>
+              </div>
+              <div class="aspect-grid">
+                <button class="chip" data-hldur="15">⚡ 15 sec</button>
+                <button class="chip active" data-hldur="30">🔥 30 sec</button>
+                <button class="chip" data-hldur="60">🎬 60 sec</button>
+              </div>
+            </div>
+
+            <button id="btnAutoHighlights" class="btn btn-primary" disabled>
+              ✨ Genereer Highlight Reel
+            </button>
+            <button id="btnClearHighlights" class="btn btn-ghost btn-sm" disabled style="display:none;">
+              ↺ Terug naar volledige video
+            </button>
+
+            <div id="highlightStatus" class="help-text" style="color:#67e8f9; display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Timing & Cut -->
         <div class="tab-content" id="tab-timing">
           <div class="panel-section">
             <div class="section-title">
@@ -363,6 +411,7 @@
         <canvas id="waveformCanvas"></canvas>
         <div id="trimOverlayLeft" class="trim-shade left" style="width:0%"></div>
         <div id="trimOverlayRight" class="trim-shade right" style="width:0%"></div>
+        <div id="highlightsLayer" class="highlights-layer"></div>
         <div id="markersLayer" class="markers-layer"></div>
         <div id="playhead" class="playhead" style="left:0%">
           <div class="playhead-head"></div>

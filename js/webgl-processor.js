@@ -48,9 +48,10 @@ uniform float u_saturation;       // 0.5..2.0
 uniform float u_contrast;         // 0.7..1.8
 uniform float u_bloom;            // 0..1
 
-// Before / After compare
+// Before / After compare & Social Aspect Crop
 uniform float u_compare;          // 0 or 1
 uniform float u_splitX;           // 0..1
+uniform vec2 u_cropScale;         // cover-crop UV scale for social aspect ratios
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -105,14 +106,16 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
 }
 
 void main() {
+  vec2 baseUv = (v_uv - 0.5) * u_cropScale + 0.5;
+
   // Original side of split-screen comparison
   if (u_compare > 0.5 && v_uv.x < u_splitX) {
-    outColor = vec4(texture(u_videoTex, v_uv).rgb, 1.0);
+    outColor = vec4(texture(u_videoTex, clamp(baseUv, 0.001, 0.999)).rgb, 1.0);
     return;
   }
 
   // 1. Zoom Punch & Camera Shake UV transform
-  vec2 uv = v_uv;
+  vec2 uv = baseUv;
   float zoomFactor = 1.0 + u_impulse * u_zoomPunch * 0.22;
   uv = (uv - 0.5) / zoomFactor + 0.5;
 
@@ -250,7 +253,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
-      'u_compare', 'u_splitX'
+      'u_compare', 'u_splitX', 'u_cropScale'
     ];
     this.uniforms = {};
     for (const n of names) {
@@ -320,6 +323,8 @@ export class WebGLVideoProcessor {
 
     gl.uniform1f(this.uniforms.u_compare, params.compare ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.u_splitX, params.splitX);
+    const crop = params.cropScale || [1.0, 1.0];
+    gl.uniform2f(this.uniforms.u_cropScale, crop[0], crop[1]);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 

@@ -108,6 +108,10 @@ class FlitsCutApp {
     this.hasVideo = false;
     this.duration = 0;
     this.flashMarkers = [];
+    this.highlightSegments = [];
+    this.activeSegmentIndex = 0;
+    this.srcWidth = 1280;
+    this.srcHeight = 720;
     this.detectedPeaks = [];
     this.waveform = null;
     this.videoUrl = null;
@@ -124,7 +128,10 @@ class FlitsCutApp {
       volume: 1.0,
       compare: false,
       splitX: 0.5,
-      loop: true
+      loop: true,
+      aspectMode: 'original',
+      cropScale: [1, 1],
+      highlightTargetSec: 30
     };
 
     this._bindElements();
@@ -163,10 +170,16 @@ class FlitsCutApp {
 
       timelineWrapper: document.getElementById('timelineWrapper'),
       waveformCanvas: document.getElementById('waveformCanvas'),
+      highlightsLayer: document.getElementById('highlightsLayer'),
       markersLayer: document.getElementById('markersLayer'),
       playhead: document.getElementById('playhead'),
       trimOverlayLeft: document.getElementById('trimOverlayLeft'),
       trimOverlayRight: document.getElementById('trimOverlayRight'),
+
+      btnAutoHighlights: document.getElementById('btnAutoHighlights'),
+      btnClearHighlights: document.getElementById('btnClearHighlights'),
+      highlightStatus: document.getElementById('highlightStatus'),
+      valHighlightDuration: document.getElementById('valHighlightDuration'),
 
       exportOverlay: document.getElementById('exportOverlay'),
       exportProgressBar: document.getElementById('exportProgressBar'),
@@ -197,6 +210,28 @@ class FlitsCutApp {
         this._updateAudioParams();
       });
     });
+
+    // Social Aspect Ratio chips
+    document.querySelectorAll('.chip[data-aspect]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip[data-aspect]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        this.setAspectRatio(chip.dataset.aspect);
+      });
+    });
+
+    // Highlight target duration chips
+    document.querySelectorAll('.chip[data-hldur]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip[data-hldur]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        this.state.highlightTargetSec = parseInt(chip.dataset.hldur, 10);
+        this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
+      });
+    });
+
+    this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
+    this.el.btnClearHighlights.addEventListener('click', () => this.clearHighlights());
 
     // Sliders mapping
     const sliders = [
@@ -455,20 +490,13 @@ class FlitsCutApp {
       this.state.trimIn = 0;
       this.state.trimOut = 1;
       this.flashMarkers = [];
+      this.highlightSegments = [];
+      this.activeSegmentIndex = 0;
 
       const applyResolution = () => {
-        let vw = this.video.videoWidth || 1280;
-        let vh = this.video.videoHeight || 720;
-        // iOS/iPadOS Safari has strict GPU/Jetsam memory limits: cap to 960px on iOS, 1920px on desktop
-        const maxDim = this.isIOS ? 960 : 1920;
-        if (vw > maxDim || vh > maxDim) {
-          const scale = maxDim / Math.max(vw, vh);
-          vw = Math.round(vw * scale);
-          vh = Math.round(vh * scale);
-        }
-        this.glProcessor.resize(vw, vh);
-        this.el.badgeResolution.textContent = `${vw}×${vh} • ${this.duration.toFixed(1)}s`;
-        this.needsRender = true;
+        this.srcWidth = this.video.videoWidth || 1280;
+        this.srcHeight = this.video.videoHeight || 720;
+        this.setAspectRatio(this.state.aspectMode);
       };
 
       applyResolution();
@@ -483,6 +511,10 @@ class FlitsCutApp {
       this.el.btnAutoBpm.disabled = false;
       this.el.btnDetectBeats.disabled = false;
       this.el.btnClearMarkers.disabled = false;
+      this.el.btnAutoHighlights.disabled = false;
+      this.el.btnClearHighlights.style.display = 'none';
+      this.el.highlightStatus.style.display = 'none';
+      this._renderHighlights();
 
       this._syncUI();
       this._updateTrimOverlays();
@@ -700,6 +732,160 @@ class FlitsCutApp {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
   }
 
+  setAspectRatio(mode) {
+    this.state.aspectMode = mode;
+    if (!this.hasVideo) return;
+
+    const srcAspect = this.srcWidth / Math.max(1, this.srcHeight);
+    let dstAspect = srcAspect;
+    if (mode === '9:16') dstAspect = 9 / 16;
+    else if (mode === '4:5') dstAspect = 4 / 5;
+    else if (mode === '1:1') dstAspect = 1;
+    else if (mode === '16:9') dstAspect = 16 / 9;
+
+    const maxDim = this.isIOS ? 960 : 1280;
+    let w, h;
+    if (dstAspect >= 1) {
+      w = mode === 'original' ? Math.min(this.srcWidth, this.isIOS ? 960 : 1920) : maxDim;
+      h = Math.round(w / dstAspect);
+    } else {
+      h = maxDim;
+      w = Math.round(h * dstAspect);
+    }
+    // Keep even dimensions for video encoders
+    w = w % 2 === 0 ? w : w - 1;
+    h = h % 2 === 0 ? h : h - 1;
+
+    if (srcAspect > dstAspect) {
+      this.state.cropScale = [dstAspect / srcAspect, 1.0];
+    } else {
+      this.state.cropScale = [1.0, srcAspect / dstAspect];
+    }
+
+    this.glProcessor.resize(w, h);
+    this.el.badgeResolution.textContent = `${w}×${h} (${mode === 'original' ? 'Origineel' : mode}) • ${this.duration.toFixed(1)}s`;
+    this.needsRender = true;
+  }
+
+  async generateAutoHighlights() {
+    if (!this.hasVideo) return;
+    this.video.pause();
+    this.el.btnAutoHighlights.disabled = true;
+    this.el.btnAutoHighlights.textContent = '⏳ Highlights analyseren...';
+    this.el.highlightStatus.style.display = 'block';
+    this.el.highlightStatus.textContent = 'Video scannen op actie en energie...';
+
+    try {
+      const targetTotal = Math.min(this.duration * 0.9, this.state.highlightTargetSec);
+      const segLen = Math.min(3.5, Math.max(2.0, targetTotal / 6));
+      const numSegs = Math.max(2, Math.round(targetTotal / segLen));
+
+      // Sample 18 frames across the video on a tiny 64x36 canvas (zero OOM on iOS!)
+      const sampleCount = Math.min(20, Math.max(8, Math.floor(this.duration / 3)));
+      const scanCanvas = document.createElement('canvas');
+      scanCanvas.width = 64;
+      scanCanvas.height = 36;
+      const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+      const scores = [];
+      let prevData = null;
+
+      for (let i = 0; i < sampleCount; i++) {
+        const t = ((i + 0.5) / sampleCount) * Math.max(0.5, this.duration - segLen);
+        this.video.currentTime = t;
+        await new Promise((r) => {
+          const done = () => {
+            this.video.removeEventListener('seeked', done);
+            r();
+          };
+          this.video.addEventListener('seeked', done);
+          setTimeout(done, 450); // Safety timeout for slow seeks
+        });
+
+        scanCtx.drawImage(this.video, 0, 0, 64, 36);
+        const img = scanCtx.getImageData(0, 0, 64, 36).data;
+
+        // Score contrast + saturation + motion difference
+        let energy = 0;
+        let motion = 0;
+        for (let p = 0; p < img.length; p += 16) {
+          const r = img[p], g = img[p + 1], b = img[p + 2];
+          const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+          energy += (maxC - minC) * 0.6 + (r + g + b) * 0.12;
+          if (prevData) {
+            motion += Math.abs(r - prevData[p]) + Math.abs(g - prevData[p + 1]) + Math.abs(b - prevData[p + 2]);
+          }
+        }
+        prevData = new Uint8ClampedArray(img);
+
+        // Bonus if near a detected audio peak
+        let audioBonus = 0;
+        for (const pk of this.detectedPeaks) {
+          if (Math.abs(pk - t) < segLen) audioBonus += 4500;
+        }
+
+        scores.push({ time: t, score: energy + motion * 1.4 + audioBonus });
+      }
+
+      // Pick top non-overlapping segments
+      scores.sort((a, b) => b.score - a.score);
+      const chosen = [];
+      for (const item of scores) {
+        if (chosen.length >= numSegs) break;
+        const overlaps = chosen.some((c) => Math.abs(c.start - item.time) < segLen + 0.5);
+        if (!overlaps) {
+          const start = Math.max(0, Number(item.time.toFixed(2)));
+          const end = Math.min(this.duration, Number((start + segLen).toFixed(2)));
+          chosen.push({ start, end });
+        }
+      }
+
+      chosen.sort((a, b) => a.start - b.start);
+      this.highlightSegments = chosen;
+      this.activeSegmentIndex = 0;
+
+      // Place a flashy impact marker at each highlight cut!
+      this.flashMarkers = chosen.map((s) => s.start);
+      this._renderMarkers();
+      this._renderHighlights();
+
+      const totalSec = chosen.reduce((acc, s) => acc + (s.end - s.start), 0);
+      this.el.highlightStatus.textContent = `✨ ${chosen.length} highlight-clipjes samengevoegd (${totalSec.toFixed(1)}s totaal)`;
+      this.el.btnClearHighlights.style.display = 'inline-flex';
+      this.el.btnClearHighlights.disabled = false;
+
+      if (chosen.length > 0) {
+        this.video.currentTime = chosen[0].start;
+        this.glProcessor.resetTemporal();
+        this.needsRender = true;
+      }
+    } finally {
+      this.el.btnAutoHighlights.disabled = false;
+      this.el.btnAutoHighlights.textContent = '✨ Genereer Highlight Reel';
+    }
+  }
+
+  clearHighlights() {
+    this.highlightSegments = [];
+    this.activeSegmentIndex = 0;
+    this.el.btnClearHighlights.style.display = 'none';
+    this.el.highlightStatus.style.display = 'none';
+    this._renderHighlights();
+  }
+
+  _renderHighlights() {
+    this.el.highlightsLayer.innerHTML = '';
+    if (!this.hasVideo || this.highlightSegments.length === 0) return;
+    for (const seg of this.highlightSegments) {
+      const el = document.createElement('div');
+      el.className = 'highlight-block';
+      el.style.left = `${(seg.start / this.duration) * 100}%`;
+      el.style.width = `${((seg.end - seg.start) / this.duration) * 100}%`;
+      el.title = `Highlight: ${seg.start.toFixed(1)}s – ${seg.end.toFixed(1)}s`;
+      this.el.highlightsLayer.appendChild(el);
+    }
+  }
+
   _startRenderLoop() {
     const tick = () => {
       if (this.hasVideo && this.video.readyState >= 2) {
@@ -707,9 +893,27 @@ class FlitsCutApp {
         const startSec = this.state.trimIn * this.duration;
         const endSec = this.state.trimOut * this.duration;
 
-        // Enforce trim bounds during playback
+        // Enforce highlight segments or trim bounds during playback
         if (!this.video.paused && !this.isExporting) {
-          if (t >= endSec) {
+          if (this.highlightSegments.length > 0) {
+            const seg = this.highlightSegments[this.activeSegmentIndex];
+            if (!seg || t >= seg.end) {
+              this.activeSegmentIndex++;
+              if (this.activeSegmentIndex >= this.highlightSegments.length) {
+                if (this.state.loop) {
+                  this.activeSegmentIndex = 0;
+                  this.video.currentTime = this.highlightSegments[0].start;
+                  this.glProcessor.resetTemporal();
+                } else {
+                  this.activeSegmentIndex = 0;
+                  this.video.pause();
+                }
+              } else {
+                this.video.currentTime = this.highlightSegments[this.activeSegmentIndex].start;
+                this.glProcessor.resetTemporal();
+              }
+            }
+          } else if (t >= endSec) {
             if (this.state.loop) {
               this.video.currentTime = startSec;
               this.glProcessor.resetTemporal();
@@ -751,17 +955,12 @@ class FlitsCutApp {
     this.el.exportProgressBar.style.width = '0%';
     this.el.exportStatusText.textContent = 'Opname voorbereiden...';
 
-    const startSec = this.state.trimIn * this.duration;
-    const endSec = this.state.trimOut * this.duration;
-    const span = Math.max(0.1, endSec - startSec);
+    const segments = this.highlightSegments.length > 0
+      ? this.highlightSegments
+      : [{ start: this.state.trimIn * this.duration, end: this.state.trimOut * this.duration }];
+    const totalSpan = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start), 0));
 
     this.video.pause();
-    this.video.currentTime = startSec;
-    this.glProcessor.resetTemporal();
-    await new Promise((r) => {
-      this.video.onseeked = r;
-    });
-
     this.audioProcessor.ensureInit();
     const videoStream = this.canvas.captureStream(30);
     const audioTrack = this.audioProcessor.getExportAudioTrack();
@@ -790,21 +989,47 @@ class FlitsCutApp {
       recorder.onstop = () => resolve();
     });
 
-    recorder.start(100);
-    this.video.playbackRate = this.state.playbackSpeed;
-    this.video.play();
-    this.el.exportStatusText.textContent = 'Beelden & audio ruisonderdrukking worden opgenomen...';
+    recorder.start(500);
+    let recordedBefore = 0;
 
-    const monitor = setInterval(() => {
-      const pct = Math.min(100, Math.max(0, ((this.video.currentTime - startSec) / span) * 100));
-      this.el.exportProgressBar.style.width = `${pct.toFixed(1)}%`;
+    for (let i = 0; i < segments.length; i++) {
+      if (this.exportCancelled) break;
+      const seg = segments[i];
+      this.el.exportStatusText.textContent = segments.length > 1
+        ? `Highlight clip ${i + 1}/${segments.length} opnemen...`
+        : 'Beelden & audio ruisonderdrukking worden opgenomen...';
 
-      if (this.video.currentTime >= endSec - 0.03 || this.video.ended || this.exportCancelled) {
-        clearInterval(monitor);
-        this.video.pause();
-        if (recorder.state !== 'inactive') recorder.stop();
-      }
-    }, 50);
+      this.video.currentTime = seg.start;
+      this.glProcessor.resetTemporal();
+      await new Promise((r) => {
+        const onSeek = () => {
+          this.video.removeEventListener('seeked', onSeek);
+          r();
+        };
+        this.video.addEventListener('seeked', onSeek);
+        setTimeout(onSeek, 500);
+      });
+
+      this.video.playbackRate = this.state.playbackSpeed;
+      await this.video.play();
+
+      await new Promise((resolveSeg) => {
+        const monitor = setInterval(() => {
+          const cur = Math.max(0, this.video.currentTime - seg.start);
+          const pct = Math.min(100, ((recordedBefore + cur) / totalSpan) * 100);
+          this.el.exportProgressBar.style.width = `${pct.toFixed(1)}%`;
+
+          if (this.video.currentTime >= seg.end - 0.03 || this.video.ended || this.exportCancelled) {
+            clearInterval(monitor);
+            this.video.pause();
+            recordedBefore += (seg.end - seg.start);
+            resolveSeg();
+          }
+        }, 40);
+      });
+    }
+
+    if (recorder.state !== 'inactive') recorder.stop();
 
     await finished;
 
