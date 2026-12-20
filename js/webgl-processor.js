@@ -161,10 +161,15 @@ void main() {
     col = mix(col, prev, u_temporalDenoise * motionMask);
   }
 
-  // 6. Color Pop (Contrast & Saturation)
+  // 6. Skin-Tone-Safe Color Pop & Emotion Contrast
   col = (col - 0.5) * u_contrast + 0.5;
   float l = luma(col);
-  col = mix(vec3(l), col, u_saturation);
+  float maxCh = max(col.r, max(col.g, col.b));
+  float minCh = min(col.r, min(col.g, col.b));
+  float curSat = maxCh - minCh;
+  // Protect already-saturated skin/reds from oversaturating when boosting colors
+  float satBoost = mix(u_saturation, 1.0 + (u_saturation - 1.0) * 0.45, smoothstep(0.18, 0.55, curSat));
+  col = mix(vec3(l), col, satBoost);
 
   // 7. Neon Glow / Bloom
   if (u_bloom > 0.01) {

@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.8.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.8.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.8.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.8.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.8.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.8.1';
 
 const PRESETS = {
   flitsend: {
@@ -1001,7 +1001,7 @@ class FlitsCutApp {
     this.el.btnAutoHighlights.disabled = true;
     this.el.btnAutoHighlights.textContent = '⏳ CapCut AI analyse...';
     this.el.highlightStatus.style.display = 'block';
-    this.el.highlightStatus.textContent = 'Video scannen op actie, scherpte, licht & audio...';
+    this.el.highlightStatus.textContent = 'Scannen op mensen, kleuren, expressie & emotie...';
 
     try {
       const targetTotal = Math.min(this.duration, Math.max(3, this.state.highlightTargetSec));
@@ -1033,26 +1033,40 @@ class FlitsCutApp {
         scanCtx.drawImage(this.video, 0, 0, 64, 36);
         const img = scanCtx.getImageData(0, 0, 64, 36).data;
 
-        // CapCut-style multi-feature scoring: vibrancy + sharpness + exposure + motion
+        // Scoring: People (skin tones in center), Rich Colors, Emotion (sharp expression + audio)
         let vibrancy = 0;
         let sharpness = 0;
+        let peopleScore = 0;
         let lumaSum = 0;
         let motion = 0;
         let samples = 0;
 
-        for (let p = 0; p < img.length - 4; p += 16) {
-          const r = img[p], g = img[p + 1], b = img[p + 2];
-          const nr = img[p + 4], ng = img[p + 5], nb = img[p + 6];
-          const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        for (let py = 0; py < 36; py += 2) {
+          for (let px = 0; px < 64; px += 2) {
+            const p = (py * 64 + px) * 4;
+            const r = img[p], g = img[p + 1], b = img[p + 2];
+            const nr = img[p + 4] ?? r, ng = img[p + 5] ?? g, nb = img[p + 6] ?? b;
+            const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-          vibrancy += (maxC - minC);
-          sharpness += Math.abs(r - nr) + Math.abs(g - ng) + Math.abs(b - nb);
-          lumaSum += lum;
-          if (prevData) {
-            motion += Math.abs(r - prevData[p]) + Math.abs(g - prevData[p + 1]) + Math.abs(b - prevData[p + 2]);
+            // Center-weighted subject focus (where faces/people/performers appear)
+            const inCenter = px >= 14 && px <= 50 && py >= 6 && py <= 30;
+            const wCenter = inCenter ? 1.6 : 0.8;
+
+            // Natural skin-tone heuristic (detects people/faces in warm & neutral lighting)
+            const isSkin = r > 75 && g > 40 && b > 20 && r > g && r > b && (r - g) > 10 && (maxC - minC) > 12;
+            if (isSkin) {
+              peopleScore += inCenter ? 95 : 35;
+            }
+
+            vibrancy += (maxC - minC) * wCenter;
+            sharpness += (Math.abs(r - nr) + Math.abs(g - ng) + Math.abs(b - nb)) * wCenter;
+            lumaSum += lum;
+            if (prevData) {
+              motion += Math.abs(r - prevData[p]) + Math.abs(g - prevData[p + 1]) + Math.abs(b - prevData[p + 2]);
+            }
+            samples++;
           }
-          samples++;
         }
         prevData = new Uint8ClampedArray(img);
 
@@ -1062,10 +1076,10 @@ class FlitsCutApp {
 
         let audioBonus = 0;
         for (const pk of this.detectedPeaks) {
-          if (Math.abs(pk - t) < segLen) audioBonus += 5000;
+          if (Math.abs(pk - t) < segLen) audioBonus += 6000;
         }
 
-        const totalScore = (vibrancy * 0.5 + sharpness * 0.9 + motion * 1.5 + audioBonus) * exposureFactor;
+        const totalScore = (peopleScore * 1.4 + vibrancy * 0.75 + sharpness * 0.95 + motion * 1.1 + audioBonus) * exposureFactor;
         scores.push({ time: t, score: totalScore });
       }
 
@@ -1489,7 +1503,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.8.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.8.1').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
