@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.4';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.4';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.4';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.5';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.5';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.5';
 
 const PRESETS = {
   flitsend: {
@@ -187,7 +187,12 @@ class FlitsCutApp {
       btnHelp: document.getElementById('btnHelp'),
       btnRefresh: document.getElementById('btnRefresh'),
       btnCloseHelp: document.getElementById('btnCloseHelp'),
-      helpModal: document.getElementById('helpModal')
+      helpModal: document.getElementById('helpModal'),
+      exportNameModal: document.getElementById('exportNameModal'),
+      exportFilenameInput: document.getElementById('exportFilenameInput'),
+      btnConfirmExportName: document.getElementById('btnConfirmExportName'),
+      btnCancelExportName: document.getElementById('btnCancelExportName'),
+      btnCloseExportName: document.getElementById('btnCloseExportName')
     };
   }
 
@@ -458,8 +463,8 @@ class FlitsCutApp {
       this.el.btnPlayPause.textContent = '▶';
     });
 
-    // Export
-    this.el.btnExport.addEventListener('click', () => this.exportVideo());
+    // Export (always ask filename with @Vroonphoto pre-filled)
+    this.el.btnExport.addEventListener('click', () => this.promptExport());
     this.el.btnCancelExport.addEventListener('click', () => {
       this.exportCancelled = true;
       if (this.exportRecorder && this.exportRecorder.state !== 'inactive') {
@@ -971,7 +976,44 @@ class FlitsCutApp {
     requestAnimationFrame(tick);
   }
 
-  async exportVideo() {
+  promptExport() {
+    if (!this.hasVideo || this.isExporting) return;
+    const input = this.el.exportFilenameInput;
+    if (!input.value.trim()) input.value = '@Vroonphoto';
+    this.el.exportNameModal.style.display = 'flex';
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 50);
+
+    const cleanup = () => {
+      this.el.exportNameModal.style.display = 'none';
+      this.el.btnConfirmExportName.removeEventListener('click', onConfirm);
+      this.el.btnCancelExportName.removeEventListener('click', onCancel);
+      this.el.btnCloseExportName.removeEventListener('click', onCancel);
+      input.removeEventListener('keydown', onKey);
+    };
+
+    const onConfirm = () => {
+      const raw = input.value.trim() || '@Vroonphoto';
+      const safeName = raw.replace(/[\\/:*?"<>|]/g, '-');
+      cleanup();
+      this.exportVideo(safeName);
+    };
+
+    const onCancel = () => cleanup();
+    const onKey = (e) => {
+      if (e.key === 'Enter') onConfirm();
+      if (e.key === 'Escape') onCancel();
+    };
+
+    this.el.btnConfirmExportName.addEventListener('click', onConfirm);
+    this.el.btnCancelExportName.addEventListener('click', onCancel);
+    this.el.btnCloseExportName.addEventListener('click', onCancel);
+    input.addEventListener('keydown', onKey);
+  }
+
+  async exportVideo(customName = '@Vroonphoto') {
     if (!this.hasVideo || this.isExporting) return;
 
     this.isExporting = true;
@@ -1074,7 +1116,8 @@ class FlitsCutApp {
       const url = URL.createObjectURL(outBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `flitscut-export-${Date.now()}.${ext}`;
+      const baseName = customName.replace(/\.(mp4|webm)$/i, '');
+      a.download = `${baseName}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
@@ -1084,7 +1127,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.5.4').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.5.5').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

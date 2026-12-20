@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.5.4" />
+  <link rel="stylesheet" href="styles.css?v=1.5.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.5.4</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.5.5</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -432,7 +432,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.5.4 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 1.5.5 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -474,9 +474,30 @@
     </div>
   </div>
 
+  <!-- Export Filename Modal -->
+  <div id="exportNameModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-header">
+        <div>
+          <h2>Bestandsnaam voor Export</h2>
+          <span class="subtitle">Kies de naam van je geëxporteerde video</span>
+        </div>
+        <button id="btnCloseExportName" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body" style="gap:12px;">
+        <label for="exportFilenameInput" style="color:var(--text); font-weight:600;">Bestandsnaam:</label>
+        <input id="exportFilenameInput" type="text" value="@Vroonphoto" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:15px; outline:none;" />
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button id="btnCancelExportName" class="btn btn-secondary">Annuleren</button>
+          <button id="btnConfirmExportName" class="btn btn-primary">⬇ Start Export</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.5.4"></script>
+  <script type="module" src="js/app.js?v=1.5.5"></script>
 </body>
 </html>
