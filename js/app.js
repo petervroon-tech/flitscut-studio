@@ -185,12 +185,18 @@ class FlitsCutApp {
       exportStatusText: document.getElementById('exportStatusText'),
       btnCancelExport: document.getElementById('btnCancelExport'),
       btnHelp: document.getElementById('btnHelp'),
+      btnRefresh: document.getElementById('btnRefresh'),
       btnCloseHelp: document.getElementById('btnCloseHelp'),
       helpModal: document.getElementById('helpModal')
     };
   }
 
   _bindEvents() {
+    // Refresh button (cache-busting reload for iPhone/iPad PWA)
+    this.el.btnRefresh.addEventListener('click', () => {
+      window.location.href = window.location.pathname + '?v=' + Date.now();
+    });
+
     // Help Modal
     this.el.btnHelp.addEventListener('click', () => {
       this.el.helpModal.style.display = 'flex';
