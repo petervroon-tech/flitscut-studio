@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.6';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.6';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.6';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.7';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.7';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.7';
 
 const PRESETS = {
   flitsend: {
@@ -949,23 +949,34 @@ class FlitsCutApp {
         if (!this.video.paused && !this.isExporting) {
           if (this.highlightSegments.length > 0) {
             const seg = this.highlightSegments[this.activeSegmentIndex];
+            // Pre-fade audio 45ms before cut to avoid click/pop
+            if (seg && t >= seg.end - 0.045 && !this._isTransitionFading) {
+              this._isTransitionFading = true;
+              this.audioProcessor.fadeOut(0.04);
+            }
             if (!seg || t >= seg.end) {
+              this._isTransitionFading = false;
               this.activeSegmentIndex++;
               if (this.activeSegmentIndex >= this.highlightSegments.length) {
                 if (this.state.loop) {
                   this.activeSegmentIndex = 0;
                   this.video.currentTime = this.highlightSegments[0].start;
+                  this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.05), { once: true });
                 } else {
                   this.activeSegmentIndex = 0;
                   this.video.pause();
+                  this.audioProcessor.fadeIn(0.02);
                 }
               } else {
                 this.video.currentTime = this.highlightSegments[this.activeSegmentIndex].start;
+                this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.05), { once: true });
               }
             }
           } else if (t >= endSec) {
             if (this.state.loop) {
+              this.audioProcessor.fadeOut(0.025);
               this.video.currentTime = startSec;
+              this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.045), { once: true });
               this.glProcessor.resetTemporal();
             } else {
               this.video.pause();
@@ -1089,8 +1100,10 @@ class FlitsCutApp {
         ? `Highlight clip ${i + 1}/${segments.length} opnemen...`
         : 'Beelden & audio ruisonderdrukking worden opgenomen...';
 
-      if (i > 0 && recorder.state === 'recording') {
-        recorder.pause();
+      if (i > 0) {
+        this.audioProcessor.fadeOut(0.035);
+        await new Promise((r) => setTimeout(r, 40));
+        if (recorder.state === 'recording') recorder.pause();
       }
       this.video.currentTime = seg.start;
       if (segments.length <= 1) this.glProcessor.resetTemporal();
@@ -1105,6 +1118,7 @@ class FlitsCutApp {
       if (i > 0 && recorder.state === 'paused') {
         recorder.resume();
       }
+      this.audioProcessor.fadeIn(0.045);
 
       this.video.playbackRate = this.state.playbackSpeed;
       await this.video.play();
@@ -1152,7 +1166,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.5.6').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.5.7').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

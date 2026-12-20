@@ -56,18 +56,22 @@ export class AudioNoiseProcessor {
     this.gateGain = this.ctx.createGain();
     this.gateGain.gain.value = 1.0;
 
+    this.transitionGain = this.ctx.createGain();
+    this.transitionGain.gain.value = 1.0;
+
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 1.0;
 
     this.exportDest = this.ctx.createMediaStreamDestination();
 
-    // Connect chain: source -> highpass -> lowpass -> analyser -> gateGain -> compressor -> masterGain
+    // Connect chain: source -> highpass -> lowpass -> analyser -> gateGain -> compressor -> transitionGain -> masterGain
     this.source.connect(this.highpass);
     this.highpass.connect(this.lowpass);
     this.lowpass.connect(this.analyser);
     this.analyser.connect(this.gateGain);
     this.gateGain.connect(this.compressor);
-    this.compressor.connect(this.masterGain);
+    this.compressor.connect(this.transitionGain);
+    this.transitionGain.connect(this.masterGain);
 
     this.masterGain.connect(this.ctx.destination);
     this.masterGain.connect(this.exportDest);
@@ -119,13 +123,32 @@ export class AudioNoiseProcessor {
 
     const now = this.ctx.currentTime;
     if (db >= this.gateThresholdDb) {
-      this.gateGain.gain.setTargetAtTime(1.0, now, 0.008); // Fast attack
+      this.gateGain.gain.setTargetAtTime(1.0, now, 0.012); // Smooth click-free attack
       this.isGateOpen = true;
     } else {
-      this.gateGain.gain.setTargetAtTime(0.04, now, 0.06); // Smooth release
+      this.gateGain.gain.setTargetAtTime(0.04, now, 0.08); // Smooth release
       this.isGateOpen = false;
     }
     return this.isGateOpen;
+  }
+
+  /**
+   * Micro-fade out/in around seeks & clip transitions to eliminate audio clicks/pops
+   */
+  fadeOut(durationSec = 0.03) {
+    if (!this.ctx || !this.transitionGain) return;
+    const now = this.ctx.currentTime;
+    this.transitionGain.gain.cancelScheduledValues(now);
+    this.transitionGain.gain.setValueAtTime(this.transitionGain.gain.value, now);
+    this.transitionGain.gain.linearRampToValueAtTime(0.0, now + durationSec);
+  }
+
+  fadeIn(durationSec = 0.045) {
+    if (!this.ctx || !this.transitionGain) return;
+    const now = this.ctx.currentTime;
+    this.transitionGain.gain.cancelScheduledValues(now);
+    this.transitionGain.gain.setValueAtTime(0.0, now);
+    this.transitionGain.gain.linearRampToValueAtTime(1.0, now + durationSec);
   }
 
   getExportAudioTrack() {
