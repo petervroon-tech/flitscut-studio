@@ -102,6 +102,9 @@ class FlitsCutApp {
     this.glProcessor = new WebGLVideoProcessor(this.canvas);
     this.audioProcessor = new AudioNoiseProcessor(this.video);
 
+    this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    this.needsRender = true;
     this.hasVideo = false;
     this.duration = 0;
     this.flashMarkers = [];
@@ -243,6 +246,7 @@ class FlitsCutApp {
         }
         this._updateAudioParams();
         this._updateBadges();
+        this.needsRender = true;
       });
     }
 
@@ -265,6 +269,7 @@ class FlitsCutApp {
     this.el.toggleCompare.addEventListener('change', (e) => {
       this.state.compare = e.target.checked;
       this.el.compareDivider.style.display = this.state.compare ? 'block' : 'none';
+      this.needsRender = true;
     });
 
     let draggingSplit = false;
@@ -278,6 +283,7 @@ class FlitsCutApp {
       const x = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
       this.state.splitX = x;
       this.el.compareDivider.style.left = `${x * 100}%`;
+      this.needsRender = true;
     });
     window.addEventListener('pointerup', () => {
       draggingSplit = false;
@@ -453,8 +459,8 @@ class FlitsCutApp {
       const applyResolution = () => {
         let vw = this.video.videoWidth || 1280;
         let vh = this.video.videoHeight || 720;
-        // Cap processing resolution to 1920px max side so 4K 5-min mobile videos stay smooth
-        const maxDim = 1920;
+        // iOS/iPadOS Safari has strict GPU/Jetsam memory limits: cap to 960px on iOS, 1920px on desktop
+        const maxDim = this.isIOS ? 960 : 1920;
         if (vw > maxDim || vh > maxDim) {
           const scale = maxDim / Math.max(vw, vh);
           vw = Math.round(vw * scale);
@@ -462,10 +468,12 @@ class FlitsCutApp {
         }
         this.glProcessor.resize(vw, vh);
         this.el.badgeResolution.textContent = `${vw}×${vh} • ${this.duration.toFixed(1)}s`;
+        this.needsRender = true;
       };
 
       applyResolution();
       this.video.addEventListener('loadeddata', applyResolution, { once: true });
+      this.video.addEventListener('seeked', () => { this.needsRender = true; });
 
       this.el.emptyState.style.display = 'none';
       this.el.btnPlayPause.disabled = false;
@@ -491,7 +499,10 @@ class FlitsCutApp {
       this.detectedPeaks = analysis.peaks;
       this._drawWaveform();
 
-      this.video.currentTime = 0.01;
+      if (!this.isIOS) {
+        this.video.currentTime = 0.01;
+      }
+      this.needsRender = true;
     } catch (err) {
       console.error(err);
       this.el.badgeResolution.textContent = 'Fout bij laden';
@@ -552,6 +563,7 @@ class FlitsCutApp {
     }
     this.el.markerCount.textContent = `${this.flashMarkers.length} markers`;
     this._updateBadges();
+    this.needsRender = true;
   }
 
   _drawWaveform() {
@@ -641,6 +653,7 @@ class FlitsCutApp {
     setVal('trimOut', this.state.trimOut, 'valTrimOut', `${Math.round(this.state.trimOut * 100)}%`);
 
     this._updateBadges();
+    this.needsRender = true;
   }
 
   _updateAudioParams() {
@@ -706,14 +719,19 @@ class FlitsCutApp {
           }
         }
 
-        const impulse = this._computeImpulse(t);
-        this.glProcessor.render(this.video, this.state, t, impulse);
-        this._updatePlayhead();
+        if (!this.video.paused || this.needsRender) {
+          const impulse = this._computeImpulse(t);
+          this.glProcessor.render(this.video, this.state, t, impulse);
+          this._updatePlayhead();
+          this.needsRender = false;
+        }
 
-        // Update audio noise gate
-        const open = this.audioProcessor.tickGate();
-        this.el.gateStatus.textContent = open ? 'OPEN' : 'GESLOTEN (RUIS GEDEMPT)';
-        this.el.gateStatus.className = 'gate-badge ' + (open ? 'open' : 'closed');
+        if (!this.video.paused) {
+          // Update audio noise gate
+          const open = this.audioProcessor.tickGate();
+          this.el.gateStatus.textContent = open ? 'OPEN' : 'GESLOTEN (RUIS GEDEMPT)';
+          this.el.gateStatus.className = 'gate-badge ' + (open ? 'open' : 'closed');
+        }
       }
       requestAnimationFrame(tick);
     };

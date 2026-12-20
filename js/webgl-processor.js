@@ -172,7 +172,8 @@ export class WebGLVideoProcessor {
     this.gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
-      preserveDrawingBuffer: true
+      preserveDrawingBuffer: false,
+      powerPreference: 'default'
     });
 
     if (!this.gl) {
