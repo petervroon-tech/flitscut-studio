@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FlitsCut" />
+  <meta name="theme-color" content="#0b0d12" />
+  <link rel="manifest" href="manifest.json" />
+  <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1>FlitsCut Studio</h1>
+          <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
+        </div>
+      </div>
+
+      <div class="presets-bar">
+        <span class="label-muted">Presets:</span>
+        <button class="chip" data-preset="flitsend">⚡ TikTok Flitsend</button>
+        <button class="chip" data-preset="ruisvrij">✨ Ruisvrij &amp; Strak</button>
+        <button class="chip" data-preset="strobe">🔥 Club Strobe</button>
+        <button class="chip" data-preset="vlog">🎙️ Vlog Schoon</button>
+        <button class="chip chip-ghost" data-preset="reset">↺ Reset</button>
+      </div>
+
+      <div class="actions-bar">
+        <button id="btnDemo" class="btn btn-secondary" title="Genereer een testvideo met ruis en beats">
+          🎬 Demo Clip
+        </button>
+        <label class="btn btn-secondary file-btn">
+          📁 Video Openen
+          <input id="fileInput" type="file" accept="video/*" hidden />
+        </label>
+        <button id="btnExport" class="btn btn-primary" disabled>
+          ⬇ Exporteren
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left: Video Preview -->
+      <section class="preview-pane">
+        <div class="preview-header">
+          <div class="preview-badges">
+            <span id="badgeResolution" class="badge">Geen video</span>
+            <span id="badgeDenoise" class="badge badge-accent" style="display:none;">Denoise Actief</span>
+            <span id="badgeFlash" class="badge badge-flash" style="display:none;">⚡ Flits Actief</span>
+          </div>
+          <div class="compare-controls">
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggleCompare" />
+              <span>Voor / Na Vergelijking</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="canvas-stage" id="canvasStage">
+          <canvas id="previewCanvas" width="1280" height="720"></canvas>
+          <div id="compareDivider" class="compare-divider" style="display:none;">
+            <div class="compare-handle">◀ ▶</div>
+            <span class="compare-tag left">ORIGINEEL</span>
+            <span class="compare-tag right">BEWERKT</span>
+          </div>
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon">🎞️</div>
+            <h2>Sleep een video hierheen of open een bestand</h2>
+            <p>Of klik op <strong>🎬 Demo Clip</strong> om direct ruisonderdrukking en flitsende effecten te testen.</p>
+            <div class="empty-actions">
+              <button id="btnDemoEmpty" class="btn btn-primary">🎬 Start met Demo Clip</button>
+            </div>
+          </div>
+          <div id="exportOverlay" class="export-overlay" style="display:none;">
+            <div class="export-card">
+              <div class="spinner"></div>
+              <h3>Video wordt geëxporteerd...</h3>
+              <p id="exportStatusText">Beelden en ruisonderdrukking worden gerenderd</p>
+              <div class="progress-track">
+                <div id="exportProgressBar" class="progress-fill" style="width:0%"></div>
+              </div>
+              <button id="btnCancelExport" class="btn btn-secondary btn-sm">Annuleren</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Transport Controls -->
+        <div class="transport-bar">
+          <div class="transport-left">
+            <button id="btnPlayPause" class="btn-icon" disabled title="Afspelen / Pauzeren (Spatie)">▶</button>
+            <button id="btnStop" class="btn-icon" disabled title="Terug naar begin">⏮</button>
+            <button id="btnAddMarker" class="btn btn-flash btn-sm" disabled title="Voeg flits-impact toe op huidige tijd (F)">
+              ⚡ Flits Marker (F)
+            </button>
+          </div>
+          <div class="timecode" id="timecode">00:00.00 / 00:00.00</div>
+          <div class="transport-right">
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggleLoop" checked />
+              <span>Herhalen</span>
+            </label>
+            <div class="volume-control">
+              <span>🔊</span>
+              <input type="range" id="masterVolume" min="0" max="1" step="0.01" value="1" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Inspector Panels -->
+      <aside class="inspector-pane">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="denoise">🧹 Ruisonderdrukking</button>
+          <button class="tab-btn" data-tab="flash">⚡ Flitsend</button>
+          <button class="tab-btn" data-tab="timing">✂️ Snelheid &amp; Knip</button>
+        </div>
+
+        <!-- Tab 1: Noise Reduction (Video & Audio) -->
+        <div class="tab-content active" id="tab-denoise">
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Beeld Ruisonderdrukking</h3>
+              <span class="hint">GPU WebGL2</span>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Ruimtelijke Denoise (Bilateral)</span>
+                <span class="val" id="valSpatialDenoise">0%</span>
+              </div>
+              <input type="range" id="spatialDenoise" min="0" max="1" step="0.01" value="0" />
+              <p class="help-text">Verwijdert korrel en sensorruis met behoud van scherpe randen.</p>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Temporele Denoise (Frame-blend)</span>
+                <span class="val" id="valTemporalDenoise">0%</span>
+              </div>
+              <input type="range" id="temporalDenoise" min="0" max="0.85" step="0.01" value="0" />
+              <p class="help-text">Stabiliseert flikkerende ruis tussen opeenvolgende frames.</p>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Detailherstel / Verscherping</span>
+                <span class="val" id="valSharpen">0%</span>
+              </div>
+              <input type="range" id="sharpen" min="0" max="1" step="0.01" value="0" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Audio Ruisonderdrukking</h3>
+              <label class="switch">
+                <input type="checkbox" id="audioDenoiseEnabled" checked />
+                <span class="slider-switch"></span>
+              </label>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Brom &amp; Windfilter (High-pass)</span>
+                <span class="val" id="valHighpass">80 Hz</span>
+              </div>
+              <input type="range" id="audioHighpass" min="20" max="400" step="5" value="80" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Sis &amp; Ruisfilter (Low-pass)</span>
+                <span class="val" id="valLowpass">12000 Hz</span>
+              </div>
+              <input type="range" id="audioLowpass" min="2000" max="20000" step="200" value="12000" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Noise Gate (Achtergrondstilte)</span>
+                <span class="val" id="valNoiseGate">-50 dB</span>
+              </div>
+              <input type="range" id="audioGate" min="-80" max="-15" step="1" value="-50" />
+              <p class="help-text">Dempt achtergrondruis automatisch zodra het geluid onder deze drempel zakt.</p>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Stem / Punch Compressie</span>
+                <span class="val" id="valCompression">30%</span>
+              </div>
+              <input type="range" id="audioCompression" min="0" max="1" step="0.01" value="0.3" />
+            </div>
+
+            <div class="meter-row">
+              <span>Noise Gate Status:</span>
+              <span id="gateStatus" class="gate-badge open">OPEN</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Flashy Effects -->
+        <div class="tab-content" id="tab-flash">
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Flits &amp; Impact Effecten</h3>
+              <span class="hint">Reageert op markers</span>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>⚡ Flits Intensiteit (Exposure Burst)</span>
+                <span class="val" id="valFlashIntensity">60%</span>
+              </div>
+              <input type="range" id="flashIntensity" min="0" max="1.5" step="0.01" value="0.6" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>🔍 Zoom Punch (Impact Zoom)</span>
+                <span class="val" id="valZoomPunch">35%</span>
+              </div>
+              <input type="range" id="zoomPunch" min="0" max="1" step="0.01" value="0.35" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>🌈 RGB Split / Glitch</span>
+                <span class="val" id="valRgbSplit">40%</span>
+              </div>
+              <input type="range" id="rgbSplit" min="0" max="1" step="0.01" value="0.4" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>📳 Camera Shake</span>
+                <span class="val" id="valShake">25%</span>
+              </div>
+              <input type="range" id="shake" min="0" max="1" step="0.01" value="0.25" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>⏱️ Effect Uitsterftijd (Decay)</span>
+                <span class="val" id="valDecay">0.28s</span>
+              </div>
+              <input type="range" id="effectDecay" min="0.08" max="0.8" step="0.01" value="0.28" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Kleur Pop &amp; Gloed</h3>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Kleurverzadiging (Pop)</span>
+                <span class="val" id="valSaturation">115%</span>
+              </div>
+              <input type="range" id="saturation" min="0.5" max="2.0" step="0.01" value="1.15" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Contrast</span>
+                <span class="val" id="valContrast">108%</span>
+              </div>
+              <input type="range" id="contrast" min="0.7" max="1.8" step="0.01" value="1.08" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Neon Gloed (Bloom)</span>
+                <span class="val" id="valBloom">20%</span>
+              </div>
+              <input type="range" id="bloom" min="0" max="1" step="0.01" value="0.2" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Auto-Flits Generator</h3>
+            </div>
+            <div class="control-group">
+              <div class="control-label">
+                <span>Tempo (BPM)</span>
+                <span class="val" id="valBpm">128 BPM</span>
+              </div>
+              <input type="range" id="bpmInput" min="60" max="180" step="1" value="128" />
+            </div>
+            <div class="btn-grid">
+              <button id="btnAutoBpm" class="btn btn-secondary btn-sm" disabled>🥁 Auto-Flits op BPM</button>
+              <button id="btnDetectBeats" class="btn btn-secondary btn-sm" disabled>🎵 Detecteer Audio Peaks</button>
+              <button id="btnClearMarkers" class="btn btn-ghost btn-sm" disabled>🗑 Wis Markers</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Timing & Cut -->
+        <div class="tab-content" id="tab-timing">
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Snelheid &amp; Trimmen</h3>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Afspeelsnelheid</span>
+                <span class="val" id="valSpeed">1.00x</span>
+              </div>
+              <input type="range" id="playbackSpeed" min="0.25" max="2.5" step="0.05" value="1" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Startpunt (In)</span>
+                <span class="val" id="valTrimIn">0.00s</span>
+              </div>
+              <input type="range" id="trimIn" min="0" max="1" step="0.001" value="0" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Eindpunt (Uit)</span>
+                <span class="val" id="valTrimOut">100%</span>
+              </div>
+              <input type="range" id="trimOut" min="0" max="1" step="0.001" value="1" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Snelle Sneltoetsen</h3>
+            </div>
+            <ul class="shortcuts-list">
+              <li><kbd>Spatie</kbd> Afspelen / Pauzeren</li>
+              <li><kbd>F</kbd> Flits-marker plaatsen op playhead</li>
+              <li><kbd>←</kbd> / <kbd>→</kbd> 0.5s terug / vooruit</li>
+              <li><kbd>C</kbd> Voor / Na vergelijking wisselen</li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Timeline -->
+    <section class="timeline-pane">
+      <div class="timeline-toolbar">
+        <span class="timeline-title">Tijdlijn &amp; Flits Markers</span>
+        <span class="timeline-hint">Klik op de tijdlijn om te springen • Dubbelklik of druk op <kbd>F</kbd> voor een flits-marker • Klik op een ⚡ marker om te verwijderen</span>
+        <span id="markerCount" class="badge">0 markers</span>
+      </div>
+      <div class="timeline-track-wrapper" id="timelineWrapper">
+        <canvas id="waveformCanvas"></canvas>
+        <div id="trimOverlayLeft" class="trim-shade left" style="width:0%"></div>
+        <div id="trimOverlayRight" class="trim-shade right" style="width:0%"></div>
+        <div id="markersLayer" class="markers-layer"></div>
+        <div id="playhead" class="playhead" style="left:0%">
+          <div class="playhead-head"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Hidden source video element -->
+  <video id="sourceVideo" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

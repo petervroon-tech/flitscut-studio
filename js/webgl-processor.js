@@ -1,0 +1,320 @@
+/**
+ * WebGL2 Video Processor
+ * Real-time GPU pipeline for:
+ * - Spatial Bilateral Denoise (edge-preserving noise reduction)
+ * - Temporal Denoise (frame-to-frame noise averaging)
+ * - Sharpen / Clarity
+ * - Flashy Effects: Flash/Exposure Burst, Zoom Punch, RGB Split, Camera Shake, Color Pop & Bloom
+ * - Before/After Split-Screen Comparison
+ */
+
+const VERTEX_SHADER = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  // Flip Y for HTMLVideoElement / Canvas texture coordinates
+  v_uv.y = 1.0 - v_uv.y;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+in vec2 v_uv;
+out vec4 outColor;
+
+uniform sampler2D u_videoTex;
+uniform sampler2D u_prevTex;
+uniform vec2 u_texelSize;
+uniform float u_time;
+
+// Denoise & Clarity
+uniform float u_spatialDenoise;   // 0..1
+uniform float u_temporalDenoise;  // 0..0.85
+uniform float u_hasPrevFrame;     // 0 or 1
+uniform float u_sharpen;          // 0..1
+
+// Flashy effects
+uniform float u_impulse;          // 0..1 (decaying flash/beat impulse)
+uniform float u_flashIntensity;   // 0..1.5
+uniform float u_zoomPunch;        // 0..1
+uniform float u_rgbSplit;         // 0..1
+uniform float u_shake;            // 0..1
+
+// Color grading
+uniform float u_saturation;       // 0.5..2.0
+uniform float u_contrast;         // 0.7..1.8
+uniform float u_bloom;            // 0..1
+
+// Before / After compare
+uniform float u_compare;          // 0 or 1
+uniform float u_splitX;           // 0..1
+
+float luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec2 hash2(float n) {
+  return fract(sin(vec2(n, n + 1.2345)) * vec2(43758.5453, 22578.1459)) * 2.0 - 1.0;
+}
+
+vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength) {
+  vec3 center = texture(tex, uv).rgb;
+  if (strength <= 0.01) return center;
+
+  float sigmaS = 1.2 + strength * 2.2;
+  float sigmaR = 0.05 + strength * 0.22;
+  float invTwoSigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS);
+  float invTwoSigmaR2 = 1.0 / (2.0 * sigmaR * sigmaR);
+
+  vec3 sum = vec3(0.0);
+  float weightSum = 0.0;
+
+  for (int x = -2; x <= 2; x++) {
+    for (int y = -2; y <= 2; y++) {
+      vec2 offset = vec2(float(x), float(y)) * u_texelSize * (1.0 + strength * 0.7);
+      vec3 sampleCol = texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb;
+      float dist2 = float(x * x + y * y);
+      vec3 diff = sampleCol - center;
+      float colorDist2 = dot(diff, diff);
+
+      float w = exp(-dist2 * invTwoSigmaS2 - colorDist2 * invTwoSigmaR2);
+      sum += sampleCol * w;
+      weightSum += w;
+    }
+  }
+  return sum / max(weightSum, 0.0001);
+}
+
+void main() {
+  // Original side of split-screen comparison
+  if (u_compare > 0.5 && v_uv.x < u_splitX) {
+    outColor = vec4(texture(u_videoTex, v_uv).rgb, 1.0);
+    return;
+  }
+
+  // 1. Zoom Punch & Camera Shake UV transform
+  vec2 uv = v_uv;
+  float zoomFactor = 1.0 + u_impulse * u_zoomPunch * 0.22;
+  uv = (uv - 0.5) / zoomFactor + 0.5;
+
+  if (u_shake > 0.01 && u_impulse > 0.01) {
+    vec2 shakeOffset = hash2(floor(u_time * 60.0)) * (u_impulse * u_shake * 0.022);
+    uv += shakeOffset;
+  }
+  uv = clamp(uv, 0.001, 0.999);
+
+  // 2. Spatial Bilateral Denoise
+  vec3 col = sampleBilateral(u_videoTex, uv, u_spatialDenoise);
+
+  // 3. RGB Split / Chromatic Aberration (on flash impulse)
+  float splitAmount = u_impulse * u_rgbSplit * 0.018;
+  if (splitAmount > 0.0005) {
+    vec2 dir = (uv - 0.5) * splitAmount * 2.0 + vec2(splitAmount * 0.5, 0.0);
+    float r = texture(u_videoTex, clamp(uv + dir, 0.0, 1.0)).r;
+    float b = texture(u_videoTex, clamp(uv - dir, 0.0, 1.0)).b;
+    col = mix(col, vec3(r, col.g, b), clamp(u_impulse * 1.2, 0.0, 1.0));
+  }
+
+  // 4. Sharpen (unsharp mask)
+  if (u_sharpen > 0.01) {
+    vec3 blur = (
+      texture(u_videoTex, clamp(uv + vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv - vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv + vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv - vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb
+    ) * 0.25;
+    col = clamp(col + (col - blur) * (u_sharpen * 1.4), 0.0, 1.0);
+  }
+
+  // 5. Temporal Denoise (blend with previous frame if motion isn't huge)
+  if (u_temporalDenoise > 0.01 && u_hasPrevFrame > 0.5 && u_impulse < 0.15) {
+    vec2 prevUv = vec2(v_uv.x, 1.0 - v_uv.y);
+    vec3 prev = texture(u_prevTex, prevUv).rgb;
+    float diff = length(col - prev);
+    // Adaptive weight: avoid ghosting on fast motion
+    float motionMask = smoothstep(0.22, 0.03, diff);
+    col = mix(col, prev, u_temporalDenoise * motionMask);
+  }
+
+  // 6. Color Pop (Contrast & Saturation)
+  col = (col - 0.5) * u_contrast + 0.5;
+  float l = luma(col);
+  col = mix(vec3(l), col, u_saturation);
+
+  // 7. Neon Glow / Bloom
+  if (u_bloom > 0.01) {
+    vec3 glow = vec3(0.0);
+    float r = 3.5;
+    glow += max(texture(u_videoTex, clamp(uv + vec2(r, 0.0) * u_texelSize, 0.0, 1.0)).rgb - 0.55, 0.0);
+    glow += max(texture(u_videoTex, clamp(uv - vec2(r, 0.0) * u_texelSize, 0.0, 1.0)).rgb - 0.55, 0.0);
+    glow += max(texture(u_videoTex, clamp(uv + vec2(0.0, r) * u_texelSize, 0.0, 1.0)).rgb - 0.55, 0.0);
+    glow += max(texture(u_videoTex, clamp(uv - vec2(0.0, r) * u_texelSize, 0.0, 1.0)).rgb - 0.55, 0.0);
+    col += glow * (u_bloom * 0.45);
+  }
+
+  // 8. Flash / Exposure Burst
+  if (u_impulse > 0.005 && u_flashIntensity > 0.01) {
+    float flash = u_impulse * u_flashIntensity;
+    col = col + vec3(flash * 0.65);
+    col = mix(col, vec3(1.0), clamp(flash * 0.28, 0.0, 0.7));
+  }
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+export class WebGLVideoProcessor {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      preserveDrawingBuffer: true
+    });
+
+    if (!this.gl) {
+      throw new Error('WebGL2 wordt niet ondersteund door deze browser.');
+    }
+
+    this.hasPrevFrame = false;
+    this._init();
+  }
+
+  _compileShader(type, source) {
+    const gl = this.gl;
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const info = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error('Shader compile error: ' + info);
+    }
+    return shader;
+  }
+
+  _init() {
+    const gl = this.gl;
+    const vs = this._compileShader(gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = this._compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error('Program link error: ' + gl.getProgramInfoLog(prog));
+    }
+    this.program = prog;
+    gl.useProgram(prog);
+
+    // Fullscreen quad
+    const quad = new Float32Array([
+      -1, -1, 1, -1, -1, 1,
+      -1, 1, 1, -1, 1, 1
+    ]);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+
+    const posLoc = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    // Textures
+    this.videoTex = this._createTexture();
+    this.prevTex = this._createTexture();
+
+    // Uniform locations
+    const names = [
+      'u_videoTex', 'u_prevTex', 'u_texelSize', 'u_time',
+      'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
+      'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
+      'u_saturation', 'u_contrast', 'u_bloom',
+      'u_compare', 'u_splitX'
+    ];
+    this.uniforms = {};
+    for (const n of names) {
+      this.uniforms[n] = gl.getUniformLocation(prog, n);
+    }
+  }
+
+  _createTexture() {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return tex;
+  }
+
+  resize(width, height) {
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.hasPrevFrame = false;
+    }
+    this.gl.viewport(0, 0, width, height);
+  }
+
+  resetTemporal() {
+    this.hasPrevFrame = false;
+  }
+
+  render(source, params, time, impulse) {
+    const gl = this.gl;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+
+    gl.useProgram(this.program);
+
+    // Upload current video frame
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.videoTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.uniform1i(this.uniforms.u_videoTex, 0);
+
+    // Bind previous frame texture
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.prevTex);
+    gl.uniform1i(this.uniforms.u_prevTex, 1);
+
+    gl.uniform2f(this.uniforms.u_texelSize, 1.0 / w, 1.0 / h);
+    gl.uniform1f(this.uniforms.u_time, time);
+
+    gl.uniform1f(this.uniforms.u_spatialDenoise, params.spatialDenoise);
+    gl.uniform1f(this.uniforms.u_temporalDenoise, params.temporalDenoise);
+    gl.uniform1f(this.uniforms.u_hasPrevFrame, this.hasPrevFrame ? 1.0 : 0.0);
+    gl.uniform1f(this.uniforms.u_sharpen, params.sharpen);
+
+    gl.uniform1f(this.uniforms.u_impulse, impulse);
+    gl.uniform1f(this.uniforms.u_flashIntensity, params.flashIntensity);
+    gl.uniform1f(this.uniforms.u_zoomPunch, params.zoomPunch);
+    gl.uniform1f(this.uniforms.u_rgbSplit, params.rgbSplit);
+    gl.uniform1f(this.uniforms.u_shake, params.shake);
+
+    gl.uniform1f(this.uniforms.u_saturation, params.saturation);
+    gl.uniform1f(this.uniforms.u_contrast, params.contrast);
+    gl.uniform1f(this.uniforms.u_bloom, params.bloom);
+
+    gl.uniform1f(this.uniforms.u_compare, params.compare ? 1.0 : 0.0);
+    gl.uniform1f(this.uniforms.u_splitX, params.splitX);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // Copy rendered framebuffer into prevTex for temporal denoise on next frame
+    if (params.temporalDenoise > 0.01) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.prevTex);
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
+      this.hasPrevFrame = true;
+    } else {
+      this.hasPrevFrame = false;
+    }
+  }
+}

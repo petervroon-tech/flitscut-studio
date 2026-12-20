@@ -1,0 +1,10 @@
+{
+  "name": "FlitsCut Studio",
+  "short_name": "FlitsCut",
+  "description": "Video-editor voor flitsende beelden en ruisonderdrukking op desktop, iPad en iPhone.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "orientation": "any"
+}
