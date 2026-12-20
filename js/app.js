@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.7.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.7.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.7.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.8.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.8.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.8.0';
 
 const PRESETS = {
   flitsend: {
@@ -137,8 +137,8 @@ class FlitsCutApp {
       aspectMode: 'original',
       cropScale: [1, 1],
       highlightTargetSec: 30,
-      highlightClipSec: 2.0,
-      highlightStyle: 'viral',
+      highlightClipSec: 2.2,
+      highlightStyle: 'vroonphoto',
       rhythmicCuts: true,
       hookFirst: true,
       hookText: '',
@@ -148,8 +148,40 @@ class FlitsCutApp {
 
     this._bindElements();
     this._bindEvents();
+    this._loadSavedStyle(false);
     this._syncUI();
     this._startRenderLoop();
+  }
+
+  _loadSavedStyle(showFeedback) {
+    try {
+      const raw = localStorage.getItem('flitscut_vroonphoto_style');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      Object.assign(this.state, saved);
+      this.el.highlightTotalNumber.value = this.state.highlightTargetSec;
+      this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
+      this.el.highlightClipSlider.value = this.state.highlightClipSec;
+      this.el.valHighlightClipLen.textContent = `${Number(this.state.highlightClipSec).toFixed(1)}s`;
+      this.el.toggleRhythmicCuts.checked = Boolean(this.state.rhythmicCuts);
+      this.el.toggleHookFirst.checked = Boolean(this.state.hookFirst);
+      this.el.hookTextInput.value = this.state.hookText || '';
+      this.el.toggleProgressBar.checked = Boolean(this.state.showProgressBar);
+      document.querySelectorAll('.chip[data-hlstyle]').forEach((c) => {
+        c.classList.toggle('active', c.dataset.hlstyle === this.state.highlightStyle);
+      });
+      document.querySelectorAll('.chip[data-captionstyle]').forEach((c) => {
+        c.classList.toggle('active', c.dataset.captionstyle === this.state.captionStyle);
+      });
+      this._syncUI();
+      this._updateAudioParams();
+      if (showFeedback) {
+        this.el.btnLoadMyStyle.textContent = '✅ Stijl Geladen!';
+        setTimeout(() => { this.el.btnLoadMyStyle.textContent = '↺ Laad Mijn Stijl'; }, 1600);
+      }
+    } catch (_) {
+      // ignore storage errors
+    }
   }
 
   _bindElements() {
@@ -199,6 +231,8 @@ class FlitsCutApp {
       toggleHookFirst: document.getElementById('toggleHookFirst'),
       hookTextInput: document.getElementById('hookTextInput'),
       toggleProgressBar: document.getElementById('toggleProgressBar'),
+      btnSaveMyStyle: document.getElementById('btnSaveMyStyle'),
+      btnLoadMyStyle: document.getElementById('btnLoadMyStyle'),
 
       exportOverlay: document.getElementById('exportOverlay'),
       exportProgressBar: document.getElementById('exportProgressBar'),
@@ -284,7 +318,24 @@ class FlitsCutApp {
         chip.classList.add('active');
         const st = chip.dataset.hlstyle;
         this.state.highlightStyle = st;
-        if (st === 'viral') {
+        if (st === 'vroonphoto') {
+          // Tuned for live concert, stage lighting & event aftermovies (@Vroonphoto)
+          this.state.highlightClipSec = 2.2;
+          this.state.spatialDenoise = 0.45;
+          this.state.temporalDenoise = 0.22;
+          this.state.sharpen = 0.45;
+          this.state.flashIntensity = 0.42;
+          this.state.zoomPunch = 0.38;
+          this.state.rgbSplit = 0.08;
+          this.state.shake = 0.05;
+          this.state.contrast = 1.12;
+          this.state.saturation = 1.15;
+          this.state.bloom = 0.22;
+          this.state.rhythmicCuts = true;
+          this.state.hookFirst = true;
+          this.el.toggleRhythmicCuts.checked = true;
+          this.el.toggleHookFirst.checked = true;
+        } else if (st === 'viral') {
           this.state.highlightClipSec = 1.5;
           this.state.flashIntensity = 0.75;
           this.state.zoomPunch = 0.55;
@@ -367,6 +418,27 @@ class FlitsCutApp {
     this.el.toggleProgressBar.addEventListener('change', (e) => {
       this.state.showProgressBar = e.target.checked;
       this.needsRender = true;
+    });
+
+    // Save / Load Personal @Vroonphoto Style in localStorage
+    this.el.btnSaveMyStyle.addEventListener('click', () => {
+      const styleKeys = [
+        'spatialDenoise', 'temporalDenoise', 'sharpen',
+        'flashIntensity', 'zoomPunch', 'rgbSplit', 'shake', 'effectDecay',
+        'saturation', 'contrast', 'bloom',
+        'audioDenoiseEnabled', 'audioHighpass', 'audioLowpass', 'audioGate', 'audioCompression',
+        'highlightTargetSec', 'highlightClipSec', 'highlightStyle',
+        'rhythmicCuts', 'hookFirst', 'hookText', 'captionStyle', 'showProgressBar'
+      ];
+      const saved = {};
+      for (const k of styleKeys) saved[k] = this.state[k];
+      localStorage.setItem('flitscut_vroonphoto_style', JSON.stringify(saved));
+      this.el.btnSaveMyStyle.textContent = '✅ Stijl Bewaard!';
+      setTimeout(() => { this.el.btnSaveMyStyle.textContent = '💾 Bewaar Mijn Stijl'; }, 1800);
+    });
+
+    this.el.btnLoadMyStyle.addEventListener('click', () => {
+      this._loadSavedStyle(true);
     });
 
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
@@ -1010,11 +1082,15 @@ class FlitsCutApp {
         }
       }
 
-      if (this.state.hookFirst && chosen.length > 1) {
-        // Put the #1 strongest Hook clip first, rest chronological (CapCut Viral pattern)
+      if (this.state.hookFirst && chosen.length > 2) {
+        // 3-Act Story Arc (Hook -> Afwisselend Sfeer/Actie -> Climax Finale)
         const hook = chosen.shift();
+        const finale = chosen.shift();
         chosen.sort((a, b) => a.start - b.start);
         chosen.unshift(hook);
+        chosen.push(finale);
+      } else if (this.state.hookFirst && chosen.length === 2) {
+        // Strongest first
       } else {
         chosen.sort((a, b) => a.start - b.start);
       }
@@ -1050,7 +1126,8 @@ class FlitsCutApp {
       this._renderHighlights();
 
       const totalSec = chosen.reduce((acc, s) => acc + (s.end - s.start), 0);
-      this.el.highlightStatus.textContent = `✨ ${chosen.length} clipjes à ${segLen.toFixed(1)}s = ${totalSec.toFixed(1)}s totaal`;
+      const styleLabel = this.state.highlightStyle === 'vroonphoto' ? '🎸 @Vroonphoto Aftermovie' : '✨ Social Clip';
+      this.el.highlightStatus.textContent = `${styleLabel}: ${chosen.length} clips (${totalSec.toFixed(1)}s) • Hook → Opbouw → Finale`;
       this.el.btnClearHighlights.style.display = 'inline-flex';
       this.el.btnClearHighlights.disabled = false;
 
@@ -1412,7 +1489,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.7.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.8.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

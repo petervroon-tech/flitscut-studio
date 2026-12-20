@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.7.0" />
+  <link rel="stylesheet" href="styles.css?v=1.8.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.7.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.8.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -338,10 +338,11 @@
 
             <div class="control-group">
               <div class="control-label">
-                <span>Montage Stijl</span>
+                <span>Creatieve Montage Stijl</span>
               </div>
               <div class="aspect-grid">
-                <button class="chip active" data-hlstyle="viral">⚡ Viral Flits</button>
+                <button class="chip active" data-hlstyle="vroonphoto">🎸 @Vroonphoto Aftermovie</button>
+                <button class="chip" data-hlstyle="viral">⚡ Viral Flits</button>
                 <button class="chip" data-hlstyle="dynamic">🎬 Dynamisch</button>
                 <button class="chip" data-hlstyle="chill">🌅 Sfeervol</button>
               </div>
@@ -385,6 +386,10 @@
             <button id="btnAutoHighlights" class="btn btn-primary" disabled>
               ✨ Genereer Social Clip
             </button>
+            <div class="btn-grid">
+              <button id="btnSaveMyStyle" class="btn btn-secondary btn-sm">💾 Bewaar Mijn Stijl</button>
+              <button id="btnLoadMyStyle" class="btn btn-secondary btn-sm">↺ Laad Mijn Stijl</button>
+            </div>
             <button id="btnClearHighlights" class="btn btn-ghost btn-sm" disabled style="display:none;">
               ↺ Terug naar volledige video
             </button>
@@ -493,7 +498,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.7.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 1.8.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -559,6 +564,6 @@
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.7.0"></script>
+  <script type="module" src="js/app.js?v=1.8.0"></script>
 </body>
 </html>
