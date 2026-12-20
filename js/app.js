@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.6.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.6.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.6.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.7.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.7.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.7.0';
 
 const PRESETS = {
   flitsend: {
@@ -119,6 +119,11 @@ class FlitsCutApp {
     this.exportRecorder = null;
     this.exportCancelled = false;
 
+    this.overlayCanvas = document.createElement('canvas');
+    this.overlayCanvas.width = 720;
+    this.overlayCanvas.height = 720;
+    this.overlayCtx = this.overlayCanvas.getContext('2d');
+
     this.state = {
       ...PRESETS.reset,
       bpm: 128,
@@ -134,7 +139,11 @@ class FlitsCutApp {
       highlightTargetSec: 30,
       highlightClipSec: 2.0,
       highlightStyle: 'viral',
-      hookFirst: true
+      rhythmicCuts: true,
+      hookFirst: true,
+      hookText: '',
+      captionStyle: 'capcut',
+      showProgressBar: true
     };
 
     this._bindElements();
@@ -183,9 +192,13 @@ class FlitsCutApp {
       highlightStatus: document.getElementById('highlightStatus'),
       valHighlightDuration: document.getElementById('valHighlightDuration'),
       highlightTotalSlider: document.getElementById('highlightTotalSlider'),
+      highlightTotalNumber: document.getElementById('highlightTotalNumber'),
       highlightClipSlider: document.getElementById('highlightClipSlider'),
       valHighlightClipLen: document.getElementById('valHighlightClipLen'),
+      toggleRhythmicCuts: document.getElementById('toggleRhythmicCuts'),
       toggleHookFirst: document.getElementById('toggleHookFirst'),
+      hookTextInput: document.getElementById('hookTextInput'),
+      toggleProgressBar: document.getElementById('toggleProgressBar'),
 
       exportOverlay: document.getElementById('exportOverlay'),
       exportProgressBar: document.getElementById('exportProgressBar'),
@@ -296,22 +309,30 @@ class FlitsCutApp {
       });
     });
 
-    // Highlight target duration slider & quick chips
-    this.el.highlightTotalSlider.addEventListener('input', (e) => {
-      this.state.highlightTargetSec = parseInt(e.target.value, 10);
-      this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
+    // Highlight target duration slider, free numeric input & quick chips
+    const setTotalDur = (sec) => {
+      const clamped = Math.max(3, Math.min(3600, Math.round(sec || 30)));
+      this.state.highlightTargetSec = clamped;
+      this.el.highlightTotalSlider.value = Math.min(Number(this.el.highlightTotalSlider.max), clamped);
+      this.el.highlightTotalNumber.value = clamped;
+      this.el.valHighlightDuration.textContent = `${clamped}s`;
       document.querySelectorAll('.chip[data-hldur]').forEach((c) => {
-        c.classList.toggle('active', parseInt(c.dataset.hldur, 10) === this.state.highlightTargetSec);
+        c.classList.toggle('active', parseInt(c.dataset.hldur, 10) === clamped);
       });
+    };
+
+    this.el.highlightTotalSlider.addEventListener('input', (e) => {
+      setTotalDur(parseInt(e.target.value, 10));
+    });
+
+    this.el.highlightTotalNumber.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      if (!Number.isNaN(val) && val >= 3) setTotalDur(val);
     });
 
     document.querySelectorAll('.chip[data-hldur]').forEach((chip) => {
       chip.addEventListener('click', () => {
-        document.querySelectorAll('.chip[data-hldur]').forEach((c) => c.classList.remove('active'));
-        chip.classList.add('active');
-        this.state.highlightTargetSec = parseInt(chip.dataset.hldur, 10);
-        this.el.highlightTotalSlider.value = this.state.highlightTargetSec;
-        this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
+        setTotalDur(parseInt(chip.dataset.hldur, 10));
       });
     });
 
@@ -320,8 +341,32 @@ class FlitsCutApp {
       this.el.valHighlightClipLen.textContent = `${this.state.highlightClipSec.toFixed(1)}s`;
     });
 
+    this.el.toggleRhythmicCuts.addEventListener('change', (e) => {
+      this.state.rhythmicCuts = e.target.checked;
+    });
+
     this.el.toggleHookFirst.addEventListener('change', (e) => {
       this.state.hookFirst = e.target.checked;
+    });
+
+    // Social Overlay (CapCut Hook Caption + Progress Bar)
+    this.el.hookTextInput.addEventListener('input', (e) => {
+      this.state.hookText = e.target.value;
+      this.needsRender = true;
+    });
+
+    document.querySelectorAll('.chip[data-captionstyle]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip[data-captionstyle]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        this.state.captionStyle = chip.dataset.captionstyle;
+        this.needsRender = true;
+      });
+    });
+
+    this.el.toggleProgressBar.addEventListener('change', (e) => {
+      this.state.showProgressBar = e.target.checked;
+      this.needsRender = true;
     });
 
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
@@ -578,6 +623,8 @@ class FlitsCutApp {
 
       this.hasVideo = true;
       this.duration = this.video.duration || 1;
+      this.el.highlightTotalSlider.max = Math.max(30, Math.round(this.duration));
+      this.el.highlightTotalNumber.max = Math.max(30, Math.round(this.duration));
       this.state.trimIn = 0;
       this.state.trimOut = 1;
       this.flashMarkers = [];
@@ -885,8 +932,8 @@ class FlitsCutApp {
     this.el.highlightStatus.textContent = 'Video scannen op actie, scherpte, licht & audio...';
 
     try {
-      const targetTotal = Math.min(this.duration, this.state.highlightTargetSec);
-      const segLen = Math.min(this.duration, Math.max(0.8, this.state.highlightClipSec));
+      const targetTotal = Math.min(this.duration, Math.max(3, this.state.highlightTargetSec));
+      const segLen = Math.min(this.duration, Math.max(0.5, this.state.highlightClipSec));
       const numSegs = Math.max(1, Math.round(targetTotal / segLen));
 
       // Sample up to 32 distributed frames on a tiny 64x36 canvas (zero OOM on iOS!)
@@ -972,12 +1019,22 @@ class FlitsCutApp {
         chosen.sort((a, b) => a.start - b.start);
       }
 
+      // Apply CapCut Rhythmic Tempo (alternating snappy short cuts & breathing shots)
+      if (this.state.rhythmicCuts && chosen.length > 2) {
+        const rhythmPattern = [0.68, 1.15, 0.82, 1.38];
+        for (let i = 0; i < chosen.length; i++) {
+          const mult = rhythmPattern[i % rhythmPattern.length];
+          const dur = Math.max(0.5, segLen * mult);
+          chosen[i].end = Math.min(this.duration, Number((chosen[i].start + dur).toFixed(2)));
+        }
+      }
+
       // Trim the final segment slightly so total duration matches targetTotal accurately
       let running = 0;
       for (let i = 0; i < chosen.length; i++) {
         const dur = chosen[i].end - chosen[i].start;
         if (running + dur > targetTotal && i > 0) {
-          chosen[i].end = Number((chosen[i].start + Math.max(0.6, targetTotal - running)).toFixed(2));
+          chosen[i].end = Number((chosen[i].start + Math.max(0.5, targetTotal - running)).toFixed(2));
           chosen.length = i + 1;
           break;
         }
@@ -1027,6 +1084,103 @@ class FlitsCutApp {
       el.title = `Highlight: ${seg.start.toFixed(1)}s – ${seg.end.toFixed(1)}s`;
       this.el.highlightsLayer.appendChild(el);
     }
+  }
+
+  _renderSocialOverlay(t) {
+    const hasHook = Boolean(this.state.hookText && this.state.hookText.trim());
+    const hasBar = this.state.showProgressBar;
+    if (!hasHook && !hasBar) return null;
+
+    const w = this.canvas.width || 720;
+    const h = this.canvas.height || 720;
+    if (this.overlayCanvas.width !== w || this.overlayCanvas.height !== h) {
+      this.overlayCanvas.width = w;
+      this.overlayCanvas.height = h;
+    }
+
+    const ctx = this.overlayCtx;
+    ctx.clearRect(0, 0, w, h);
+
+    // Compute progress ratio across either highlight reel or trimmed clip
+    let progress = 0;
+    let elapsed = 0;
+    if (this.highlightSegments.length > 0) {
+      const total = Math.max(0.1, this.highlightSegments.reduce((a, s) => a + (s.end - s.start), 0));
+      let before = 0;
+      for (let i = 0; i < this.activeSegmentIndex && i < this.highlightSegments.length; i++) {
+        before += (this.highlightSegments[i].end - this.highlightSegments[i].start);
+      }
+      const curSeg = this.highlightSegments[this.activeSegmentIndex];
+      const cur = curSeg ? Math.max(0, t - curSeg.start) : 0;
+      elapsed = before + cur;
+      progress = Math.min(1, Math.max(0, elapsed / total));
+    } else {
+      const s = this.state.trimIn * this.duration;
+      const e = this.state.trimOut * this.duration;
+      elapsed = Math.max(0, t - s);
+      progress = Math.min(1, Math.max(0, elapsed / Math.max(0.1, e - s)));
+    }
+
+    // 1. Catchy Progress Bar (bottom edge)
+    if (hasBar) {
+      const barH = Math.max(5, Math.round(h * 0.008));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillRect(0, h - barH, w, barH);
+      const grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#6366f1');
+      grad.addColorStop(0.5, '#06b6d4');
+      grad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, h - barH, w * progress, barH);
+    }
+
+    // 2. CapCut Hook Caption (bouncy pop-in during first 4 seconds, or visible in pause)
+    if (hasHook && (this.video.paused || elapsed < 4.0)) {
+      const text = this.state.hookText.trim().toUpperCase();
+      const pop = this.video.paused ? 1 : Math.min(1, elapsed / 0.18);
+      const scale = 0.8 + 0.2 * Math.sin(pop * Math.PI * 0.5);
+      const fontSize = Math.max(22, Math.round(w * 0.055));
+      const yPos = Math.round(h * 0.18);
+
+      ctx.save();
+      ctx.translate(w / 2, yPos);
+      ctx.scale(scale, scale);
+      ctx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (this.state.captionStyle === 'neon') {
+        const metrics = ctx.measureText(text);
+        const padX = fontSize * 0.55;
+        const boxW = Math.min(w * 0.9, metrics.width + padX * 2);
+        const boxH = fontSize * 1.55;
+        const g = ctx.createLinearGradient(-boxW / 2, 0, boxW / 2, 0);
+        g.addColorStop(0, 'rgba(99, 102, 241, 0.92)');
+        g.addColorStop(1, 'rgba(236, 72, 153, 0.92)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, boxH * 0.35);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, 0, 1, w * 0.85);
+      } else if (this.state.captionStyle === 'clean') {
+        ctx.shadowColor = 'rgba(0,0,0,0.75)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, 0, 0, w * 0.88);
+      } else {
+        // CapCut Bold: bright yellow/white with thick black stroke
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(4, fontSize * 0.18);
+        ctx.strokeStyle = '#000000';
+        ctx.strokeText(text, 0, 0, w * 0.88);
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(text, 0, 0, w * 0.88);
+      }
+      ctx.restore();
+    }
+
+    return this.overlayCanvas;
   }
 
   _startRenderLoop() {
@@ -1079,7 +1233,8 @@ class FlitsCutApp {
           const impulse = this._computeImpulse(t);
           const crossfade = this._computeCrossfade(t);
           this.state.keepPrevFrame = this.highlightSegments.length > 1;
-          this.glProcessor.render(this.video, this.state, t, impulse, crossfade);
+          const overlay = this._renderSocialOverlay(t);
+          this.glProcessor.render(this.video, this.state, t, impulse, crossfade, overlay);
           this._updatePlayhead();
           this.needsRender = false;
         }
@@ -1257,7 +1412,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.6.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.7.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

@@ -27,6 +27,8 @@ out vec4 outColor;
 
 uniform sampler2D u_videoTex;
 uniform sampler2D u_prevTex;
+uniform sampler2D u_overlayTex;
+uniform float u_hasOverlay;
 uniform vec2 u_texelSize;
 uniform float u_time;
 
@@ -189,6 +191,12 @@ void main() {
     col = mix(col, prev, clamp(u_crossfade, 0.0, 1.0));
   }
 
+  // 10. CapCut Social Overlay (Captions + Progress Bar)
+  if (u_hasOverlay > 0.5) {
+    vec4 ov = texture(u_overlayTex, v_uv);
+    col = mix(col, ov.rgb, ov.a);
+  }
+
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
@@ -255,10 +263,11 @@ export class WebGLVideoProcessor {
     // Textures
     this.videoTex = this._createTexture();
     this.prevTex = this._createTexture();
+    this.overlayTex = this._createTexture();
 
     // Uniform locations
     const names = [
-      'u_videoTex', 'u_prevTex', 'u_texelSize', 'u_time',
+      'u_videoTex', 'u_prevTex', 'u_overlayTex', 'u_hasOverlay', 'u_texelSize', 'u_time',
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
@@ -294,7 +303,7 @@ export class WebGLVideoProcessor {
     this.hasPrevFrame = false;
   }
 
-  render(source, params, time, impulse, crossfade = 0) {
+  render(source, params, time, impulse, crossfade = 0, overlayCanvas = null) {
     const gl = this.gl;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -335,6 +344,16 @@ export class WebGLVideoProcessor {
     const crop = params.cropScale || [1.0, 1.0];
     gl.uniform2f(this.uniforms.u_cropScale, crop[0], crop[1]);
     gl.uniform1f(this.uniforms.u_crossfade, crossfade);
+
+    if (overlayCanvas) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.overlayTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, overlayCanvas);
+      gl.uniform1i(this.uniforms.u_overlayTex, 2);
+      gl.uniform1f(this.uniforms.u_hasOverlay, 1.0);
+    } else {
+      gl.uniform1f(this.uniforms.u_hasOverlay, 0.0);
+    }
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 

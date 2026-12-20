@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.6.0" />
+  <link rel="stylesheet" href="styles.css?v=1.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.6.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.7.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -349,25 +349,33 @@
 
             <div class="control-group">
               <div class="control-label">
-                <span>Totale Lengte Social Clip</span>
-                <span class="val" id="valHighlightDuration">30s</span>
+                <span>Vrije Totale Lengte (sec)</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <input id="highlightTotalNumber" type="number" min="3" max="3600" step="1" value="30" style="width:64px; padding:3px 6px; border-radius:6px; border:1px solid var(--border); background:var(--bg-input); color:var(--cyan); font-size:12px; text-align:right;" />
+                  <span class="val" id="valHighlightDuration">30s</span>
+                </div>
               </div>
-              <input type="range" id="highlightTotalSlider" min="5" max="180" step="1" value="30" />
+              <input type="range" id="highlightTotalSlider" min="3" max="300" step="1" value="30" />
               <div class="aspect-grid" style="margin-top:4px;">
                 <button class="chip" data-hldur="15">15s</button>
                 <button class="chip active" data-hldur="30">30s</button>
                 <button class="chip" data-hldur="60">60s</button>
-                <button class="chip" data-hldur="90">90s</button>
+                <button class="chip" data-hldur="120">120s</button>
               </div>
             </div>
 
             <div class="control-group">
               <div class="control-label">
-                <span>Duur per Losse Scene (Clipje)</span>
+                <span>Basis Duur per Scene (0.5s – 15s)</span>
                 <span class="val" id="valHighlightClipLen">2.0s</span>
               </div>
-              <input type="range" id="highlightClipSlider" min="0.8" max="8.0" step="0.1" value="2.0" />
+              <input type="range" id="highlightClipSlider" min="0.5" max="15.0" step="0.1" value="2.0" />
             </div>
+
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggleRhythmicCuts" checked />
+              <span>🥁 CapCut Ritmisch Tempo (wisselend snel/rustig)</span>
+            </label>
 
             <label class="toggle-inline">
               <input type="checkbox" id="toggleHookFirst" checked />
@@ -382,6 +390,33 @@
             </button>
 
             <div id="highlightStatus" class="help-text" style="color:#67e8f9; display:none;"></div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
+              <h3>Eigentijdse Social Overlay</h3>
+              <span class="hint">In de video</span>
+            </div>
+            <div class="control-group">
+              <div class="control-label">
+                <span>Catchy Hook Tekst (optioneel)</span>
+              </div>
+              <input id="hookTextInput" type="text" placeholder="bijv. KIJK TOT HET EINDE 🔥" maxlength="48" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;" />
+            </div>
+            <div class="control-group">
+              <div class="control-label">
+                <span>Caption Stijl</span>
+              </div>
+              <div class="aspect-grid">
+                <button class="chip active" data-captionstyle="capcut">🟨 CapCut Bold</button>
+                <button class="chip" data-captionstyle="neon">🌈 Neon Pill</button>
+                <button class="chip" data-captionstyle="clean">✨ Clean Wit</button>
+              </div>
+            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggleProgressBar" checked />
+              <span>📊 Catchy Voortgangsbalk in video</span>
+            </label>
           </div>
         </div>
 
@@ -458,7 +493,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.6.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 1.7.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -524,6 +559,6 @@
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.6.0"></script>
+  <script type="module" src="js/app.js?v=1.7.0"></script>
 </body>
 </html>
