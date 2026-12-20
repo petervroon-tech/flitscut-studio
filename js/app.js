@@ -1110,12 +1110,14 @@ class FlitsCutApp {
     if (this.highlightSegments.length <= 1) return 0;
     const seg = this.highlightSegments[this.activeSegmentIndex];
     if (!seg || this.activeSegmentIndex === 0) return 0;
+    // Hold outgoing frame while seeking so there is zero jump or black/stale frame
+    if (this.video.seeking) return 1.0;
     const dt = time - seg.start;
-    const fadeDur = 0.28;
+    const fadeDur = 0.55;
     if (dt >= 0 && dt < fadeDur) {
       const p = dt / fadeDur;
-      // Smoothstep curve from 1.0 (outgoing frame) -> 0.0 (incoming frame)
-      return 1 - (p * p * (3 - 2 * p));
+      // Silky cosine ease-in-out from 1.0 (outgoing frame) -> 0.0 (incoming frame)
+      return 0.5 * (1 + Math.cos(Math.PI * p));
     }
     return 0;
   }
@@ -1278,10 +1280,10 @@ class FlitsCutApp {
         this.state.spatialDenoise = 0.45;
         this.state.temporalDenoise = 0.22;
         this.state.sharpen = 0.45;
-        this.state.flashIntensity = 0.42;
-        this.state.zoomPunch = 0.38;
-        this.state.rgbSplit = 0.08;
-        this.state.shake = 0.05;
+        this.state.flashIntensity = 0.25;
+        this.state.zoomPunch = 0.14;
+        this.state.rgbSplit = 0.0;
+        this.state.shake = 0.0;
         this.state.contrast = 1.12;
         this.state.saturation = 1.15;
         this.state.bloom = 0.22;
@@ -1606,10 +1608,10 @@ class FlitsCutApp {
         if (!this.video.paused && !this.isExporting) {
           if (this.highlightSegments.length > 0) {
             const seg = this.highlightSegments[this.activeSegmentIndex];
-            // Pre-fade audio 45ms before cut to avoid click/pop
-            if (seg && t >= seg.end - 0.045 && !this._isTransitionFading) {
+            // Pre-fade audio 90ms before cut for a smooth glide without clicks
+            if (seg && t >= seg.end - 0.09 && !this._isTransitionFading) {
               this._isTransitionFading = true;
-              this.audioProcessor.fadeOut(0.04);
+              this.audioProcessor.fadeOut(0.08);
             }
             if (!seg || t >= seg.end) {
               this._isTransitionFading = false;
@@ -1618,15 +1620,15 @@ class FlitsCutApp {
                 if (this.state.loop) {
                   this.activeSegmentIndex = 0;
                   this.video.currentTime = this.highlightSegments[0].start;
-                  this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.05), { once: true });
+                  this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.12), { once: true });
                 } else {
                   this.activeSegmentIndex = 0;
                   this.video.pause();
-                  this.audioProcessor.fadeIn(0.02);
+                  this.audioProcessor.fadeIn(0.05);
                 }
               } else {
                 this.video.currentTime = this.highlightSegments[this.activeSegmentIndex].start;
-                this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.05), { once: true });
+                this.video.addEventListener('seeked', () => this.audioProcessor.fadeIn(0.12), { once: true });
               }
             }
           } else if (t >= endSec) {
@@ -1825,7 +1827,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.4').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.5').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

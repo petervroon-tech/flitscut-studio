@@ -189,11 +189,13 @@ void main() {
     col = mix(col, vec3(1.0), clamp(flash * 0.22, 0.0, 0.6));
   }
 
-  // 9. Smooth Crossfade Transition from previous clip frame
+  // 9. Silky Gliding Zoom-Dissolve Transition from previous clip frame
   if (u_crossfade > 0.005 && u_hasPrevFrame > 0.5) {
-    vec2 prevUv = vec2(v_uv.x, 1.0 - v_uv.y);
-    vec3 prev = texture(u_prevTex, prevUv).rgb;
-    col = mix(col, prev, clamp(u_crossfade, 0.0, 1.0));
+    float c = clamp(u_crossfade, 0.0, 1.0);
+    float glideScale = 1.0 + (1.0 - c) * 0.045;
+    vec2 prevUv = (vec2(v_uv.x, 1.0 - v_uv.y) - 0.5) / glideScale + 0.5;
+    vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
+    col = mix(col, prev, smoothstep(0.0, 1.0, c));
   }
 
   // 10. CapCut Social Overlay (Captions + Progress Bar)
