@@ -35,7 +35,7 @@ body {
 
 .app-shell {
   display: grid;
-  grid-template-rows: 58px 1fr 150px;
+  grid-template-rows: 58px 1fr 265px;
   height: 100vh;
 }
 
@@ -730,6 +730,206 @@ kbd {
   border-radius: 8px;
   overflow: hidden;
   cursor: pointer;
+}
+
+/* LumaFusion-style 6-Track Multi-Track Timeline */
+.multitrack-container {
+  flex: 1;
+  min-height: 162px;
+  background: #0c0e14;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mt-grid {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.mt-headers {
+  width: 158px;
+  flex-shrink: 0;
+  background: #12151f;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.mt-ruler-spacer {
+  height: 20px;
+  font-size: 10px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+}
+
+.mt-track-header {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.mt-track-header.active {
+  background: rgba(99, 102, 241, 0.16);
+}
+
+.mt-track-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 4px;
+  min-width: 24px;
+  text-align: center;
+}
+
+.mt-track-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.mt-btn-mini {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 4px;
+  width: 20px;
+  height: 18px;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mt-btn-mini.muted {
+  opacity: 0.45;
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.mt-lanes-scroll {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+}
+
+.mt-lanes-inner {
+  position: relative;
+  min-height: 100%;
+}
+
+.mt-ruler {
+  height: 20px;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  background: #10131c;
+  cursor: pointer;
+}
+
+.mt-tick {
+  position: absolute;
+  top: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  padding-left: 3px;
+  pointer-events: none;
+}
+
+.mt-lane {
+  height: 26px;
+  position: relative;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.mt-lane.muted {
+  opacity: 0.35;
+}
+
+.mt-clip {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border: 1px solid #06b6d4;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  cursor: grab;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.mt-clip.selected {
+  box-shadow: 0 0 0 2px #fff;
+  z-index: 3;
+}
+
+.mt-clip-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.mt-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0.15);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.mt-clip.selected .mt-trim-handle,
+.mt-clip:hover .mt-trim-handle {
+  opacity: 1;
+}
+
+.mt-trim-handle.left { left: 0; }
+.mt-trim-handle.right { right: 0; }
+
+.mt-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f43f5e;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.mt-playhead-head {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 12px;
+  height: 10px;
+  background: #f43f5e;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 #waveformCanvas {

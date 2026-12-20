@@ -1,6 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.2';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.2';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.2';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.6';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.6';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.6';
+import { MultiTrackManager } from './multitrack.js?v=1.9.6';
 
 const PRESETS = {
   flitsend: {
@@ -254,6 +255,12 @@ class FlitsCutApp {
     this.flashMarkers = [];
     this.highlightSegments = [];
     this.activeSegmentIndex = 0;
+    this.timelineTime = 0;
+    this.mtPlaying = false;
+    this._lastTickTime = performance.now();
+    this._lastRenderedClipId = null;
+    this._mtCrossfadeStart = 0;
+    this.pendingTrackTarget = 'V2';
     this.srcWidth = 1280;
     this.srcHeight = 720;
     this.detectedPeaks = [];
@@ -294,6 +301,37 @@ class FlitsCutApp {
     };
 
     this._bindElements();
+    this.multiTrack = new MultiTrackManager({
+      containerEl: this.el.multiTrackContainer,
+      audioProcessor: this.audioProcessor,
+      onTimeChange: (t) => {
+        this.timelineTime = t;
+        const activeClip = this.multiTrack.getActiveVideoClipAt(t);
+        if (activeClip && activeClip.mediaEl) {
+          const offset = activeClip.sourceStart + (t - activeClip.timelineStart);
+          activeClip.mediaEl.currentTime = Math.max(0, Math.min(activeClip.mediaDuration - 0.05, offset));
+        } else if (this.hasVideo) {
+          this.video.currentTime = Math.min(this.duration, t);
+        }
+        this.needsRender = true;
+      },
+      onAddMediaRequest: (trackId) => {
+        this.pendingTrackTarget = trackId;
+        if (trackId.startsWith('A')) {
+          this.el.extraAudioInput.click();
+        } else {
+          this.el.extraVideoInput.click();
+        }
+      },
+      onClipsChanged: () => {
+        const hasAny = this.multiTrack.clips.length > 0;
+        if (hasAny) {
+          this.el.btnPlayPause.disabled = false;
+          this.el.btnStop.disabled = false;
+          this.el.btnExport.disabled = false;
+        }
+      }
+    });
     this._bindEvents();
     this._loadSavedStyle(false);
     this._syncUI();
@@ -385,6 +423,15 @@ class FlitsCutApp {
       btnApprovalReject: document.getElementById('btnApprovalReject'),
       btnCloseApproval: document.getElementById('btnCloseApproval'),
       btnClearHighlights: document.getElementById('btnClearHighlights'),
+      multiTrackContainer: document.getElementById('multiTrackContainer'),
+      btnSplitClip: document.getElementById('btnSplitClip'),
+      btnDeleteClip: document.getElementById('btnDeleteClip'),
+      btnAddVideoClip: document.getElementById('btnAddVideoClip'),
+      btnAddAudioClip: document.getElementById('btnAddAudioClip'),
+      extraVideoInput: document.getElementById('extraVideoInput'),
+      extraAudioInput: document.getElementById('extraAudioInput'),
+      btnTimelineZoomIn: document.getElementById('btnTimelineZoomIn'),
+      btnTimelineZoomOut: document.getElementById('btnTimelineZoomOut'),
       highlightStatus: document.getElementById('highlightStatus'),
       valHighlightDuration: document.getElementById('valHighlightDuration'),
       highlightTotalSlider: document.getElementById('highlightTotalSlider'),
@@ -609,6 +656,47 @@ class FlitsCutApp {
     this.el.btnAutoFullTop.addEventListener('click', () => this.runAutonomousVroonphotoClip());
     this.el.btnAutoFullPanel.addEventListener('click', () => this.runAutonomousVroonphotoClip());
     this.el.btnAutoFullEmpty?.addEventListener('click', () => this.runAutonomousVroonphotoClip());
+
+    // LumaFusion-style 6-track timeline controls
+    this.el.btnSplitClip?.addEventListener('click', () => {
+      this.multiTrack.splitAtTime(this.timelineTime);
+    });
+    this.el.btnDeleteClip?.addEventListener('click', () => {
+      this.multiTrack.deleteSelectedClip();
+    });
+    this.el.btnAddVideoClip?.addEventListener('click', () => {
+      const tr = this.multiTrack.activeTrackId;
+      this.pendingTrackTarget = tr.startsWith('V') ? (tr === 'V1' ? 'V2' : tr) : 'V2';
+      this.el.extraVideoInput.click();
+    });
+    this.el.btnAddAudioClip?.addEventListener('click', () => {
+      const tr = this.multiTrack.activeTrackId;
+      this.pendingTrackTarget = tr.startsWith('A') ? (tr === 'A1' ? 'A2' : tr) : 'A2';
+      this.el.extraAudioInput.click();
+    });
+    this.el.extraVideoInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!this.hasVideo) {
+        await this.loadVideoBlob(file);
+        return;
+      }
+      await this.multiTrack.addMediaFile(file, this.pendingTrackTarget, this.timelineTime);
+      this.needsRender = true;
+    });
+    this.el.extraAudioInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      await this.multiTrack.addMediaFile(file, this.pendingTrackTarget, this.timelineTime);
+    });
+    this.el.btnTimelineZoomIn?.addEventListener('click', () => {
+      this.multiTrack.setZoom(this.multiTrack.zoomPxPerSec * 1.3);
+    });
+    this.el.btnTimelineZoomOut?.addEventListener('click', () => {
+      this.multiTrack.setZoom(this.multiTrack.zoomPxPerSec / 1.3);
+    });
 
     // Music selection & volume (panel + approval modal)
     document.querySelectorAll('.chip[data-music]').forEach((chip) => {
@@ -893,6 +981,12 @@ class FlitsCutApp {
       } else if (e.key.toLowerCase() === 'f') {
         e.preventDefault();
         this.addFlashMarker(this.video.currentTime);
+      } else if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        this.multiTrack.splitAtTime(this.timelineTime);
+      } else if (e.code === 'Delete' || e.code === 'Backspace') {
+        e.preventDefault();
+        this.multiTrack.deleteSelectedClip();
       } else if (e.key.toLowerCase() === 'c') {
         this.el.toggleCompare.checked = !this.el.toggleCompare.checked;
         this.el.toggleCompare.dispatchEvent(new Event('change'));
@@ -940,6 +1034,8 @@ class FlitsCutApp {
       this.flashMarkers = [];
       this.highlightSegments = [];
       this.activeSegmentIndex = 0;
+      this.timelineTime = 0;
+      this.multiTrack.initMainVideoClip(this.video, this.duration, blob.name || 'Hoofdvideo');
 
       const applyResolution = () => {
         this.srcWidth = this.video.videoWidth || 1280;
@@ -992,9 +1088,33 @@ class FlitsCutApp {
     }
   }
 
+  _isMultiTrackActive() {
+    if (!this.multiTrack) return false;
+    return this.multiTrack.clips.length > 1 || this.multiTrack.clips.some((c) => !c.isMainVideo || c.timelineStart > 0.01);
+  }
+
   togglePlay() {
-    if (!this.hasVideo) return;
+    if (!this.hasVideo && (!this.multiTrack || this.multiTrack.clips.length === 0)) return;
     this.audioProcessor.ensureInit();
+
+    if (this._isMultiTrackActive()) {
+      if (!this.mtPlaying) {
+        const totalDur = this.multiTrack.getTotalDuration();
+        if (this.timelineTime >= totalDur - 0.05) this.timelineTime = 0;
+        this.mtPlaying = true;
+        this._lastTickTime = performance.now();
+        this.el.btnPlayPause.textContent = '⏸';
+        this.audioProcessor.startMusic();
+      } else {
+        this.mtPlaying = false;
+        this.video.pause();
+        this.multiTrack.pauseAllExtraMedia();
+        this.audioProcessor.stopMusic();
+        this.el.btnPlayPause.textContent = '▶';
+      }
+      return;
+    }
+
     if (this.video.paused) {
       const startSec = this.state.trimIn * this.duration;
       const endSec = this.state.trimOut * this.duration;
@@ -1454,6 +1574,8 @@ class FlitsCutApp {
 
       this.highlightSegments = chosen;
       this.activeSegmentIndex = 0;
+      this.timelineTime = 0;
+      this.multiTrack.setAISegmentsOnV1(chosen, this.video, this.duration, 'AI Scène');
 
       // Place a flashy impact marker at each highlight cut!
       this.flashMarkers = chosen.map((s) => s.start);
@@ -1482,6 +1604,12 @@ class FlitsCutApp {
   clearHighlights() {
     this.highlightSegments = [];
     this.activeSegmentIndex = 0;
+    this.timelineTime = 0;
+    this.mtPlaying = false;
+    this._lastTickTime = performance.now();
+    this._lastRenderedClipId = null;
+    this._mtCrossfadeStart = 0;
+    this.pendingTrackTarget = 'V2';
     this.el.btnClearHighlights.style.display = 'none';
     this.el.highlightStatus.style.display = 'none';
     this._renderHighlights();
@@ -1598,9 +1726,80 @@ class FlitsCutApp {
   }
 
   _startRenderLoop() {
-    const tick = () => {
+    const tick = (now = performance.now()) => {
+      const dtSec = Math.min(0.1, Math.max(0, (now - this._lastTickTime) / 1000));
+      this._lastTickTime = now;
+
+      if (this._isMultiTrackActive() && !this.isExporting) {
+        const totalDur = this.multiTrack.getTotalDuration();
+        if (this.mtPlaying) {
+          this.timelineTime += dtSec * this.state.playbackSpeed;
+          if (this.timelineTime >= totalDur) {
+            if (this.state.loop) {
+              this.timelineTime = 0;
+            } else {
+              this.timelineTime = totalDur;
+              this.mtPlaying = false;
+              this.video.pause();
+              this.multiTrack.pauseAllExtraMedia();
+              this.audioProcessor.stopMusic();
+              this.el.btnPlayPause.textContent = '▶';
+            }
+          }
+        }
+        this.multiTrack.setCurrentTime(this.timelineTime);
+        this.multiTrack.syncAudioClipsAt(this.timelineTime, this.mtPlaying);
+
+        const activeClip = this.multiTrack.getActiveVideoClipAt(this.timelineTime);
+        if (activeClip && activeClip.mediaEl && activeClip.mediaEl.readyState >= 2) {
+          const targetOffset = activeClip.sourceStart + (this.timelineTime - activeClip.timelineStart);
+          if (this.mtPlaying) {
+            if (activeClip.mediaEl.paused) activeClip.mediaEl.play().catch(() => {});
+            if (Math.abs(activeClip.mediaEl.currentTime - targetOffset) > 0.22 && !activeClip.mediaEl.seeking) {
+              activeClip.mediaEl.currentTime = Math.max(0, Math.min(activeClip.mediaDuration - 0.05, targetOffset));
+            }
+          } else if (!activeClip.mediaEl.paused) {
+            activeClip.mediaEl.pause();
+          }
+
+          for (const c of this.multiTrack.clips) {
+            if (c.type === 'video' && c.mediaEl !== activeClip.mediaEl && !c.mediaEl.paused) {
+              c.mediaEl.pause();
+            }
+          }
+
+          if (activeClip.id !== this._lastRenderedClipId) {
+            if (this._lastRenderedClipId !== null) {
+              this._mtCrossfadeStart = now;
+            }
+            this._lastRenderedClipId = activeClip.id;
+          }
+
+          let crossfade = 0;
+          if (activeClip.mediaEl.seeking) {
+            crossfade = 1.0;
+          } else if (this._mtCrossfadeStart > 0) {
+            const elapsed = (now - this._mtCrossfadeStart) / 1000;
+            if (elapsed < 0.55) {
+              crossfade = 0.5 * (1 + Math.cos(Math.PI * (elapsed / 0.55)));
+            } else {
+              this._mtCrossfadeStart = 0;
+            }
+          }
+
+          this.state.keepPrevFrame = true;
+          const impulse = this._computeImpulse(this.timelineTime);
+          const overlay = this._renderSocialOverlay(this.timelineTime);
+          this.glProcessor.render(activeClip.mediaEl, this.state, this.timelineTime, impulse, crossfade, overlay);
+        }
+        requestAnimationFrame(tick);
+        return;
+      }
+
       if (this.hasVideo && this.video.readyState >= 2) {
         const t = this.video.currentTime;
+        this.timelineTime = t;
+        this.multiTrack.setCurrentTime(t);
         const startSec = this.state.trimIn * this.duration;
         const endSec = this.state.trimOut * this.duration;
 
@@ -1827,7 +2026,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.5').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.6').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

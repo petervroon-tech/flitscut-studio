@@ -511,14 +511,26 @@
       </aside>
     </main>
 
-    <!-- Bottom Timeline -->
+    <!-- Bottom Timeline (LumaFusion-style 6-Track) -->
     <section class="timeline-pane">
       <div class="timeline-toolbar">
-        <span class="timeline-title">Tijdlijn &amp; Flits Markers</span>
-        <span class="timeline-hint">Klik op de tijdlijn om te springen • Dubbelklik of druk op <kbd>F</kbd> voor een flits-marker • Klik op een ⚡ marker om te verwijderen</span>
-        <span id="markerCount" class="badge">0 markers</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="timeline-title">🎬 6-Sporen Tijdlijn (LumaFusion Stijl)</span>
+          <button id="btnSplitClip" class="btn btn-secondary btn-sm" title="Knip/splits clip op de playhead (S)">✂️ Splitsen (S)</button>
+          <button id="btnDeleteClip" class="btn btn-ghost btn-sm" title="Verwijder geselecteerde clip (Del)">🗑 Verwijder</button>
+          <button id="btnAddVideoClip" class="btn btn-secondary btn-sm" title="Voeg extra video clip toe op V2/V3">➕ Video Clip</button>
+          <button id="btnAddAudioClip" class="btn btn-secondary btn-sm" title="Voeg muziek of audio toe op A2/A3">🎵 + Muziek/Audio</button>
+          <input id="extraVideoInput" type="file" accept="video/*" hidden />
+          <input id="extraAudioInput" type="file" accept="audio/*" hidden />
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button id="btnTimelineZoomOut" class="btn btn-ghost btn-sm" title="Uitzoomen">🔍−</button>
+          <button id="btnTimelineZoomIn" class="btn btn-ghost btn-sm" title="Inzoomen">🔍+</button>
+          <span id="markerCount" class="badge">0 markers</span>
+        </div>
       </div>
-      <div class="timeline-track-wrapper" id="timelineWrapper">
+      <div id="multiTrackContainer" class="multitrack-container"></div>
+      <div class="timeline-track-wrapper" id="timelineWrapper" style="height:26px; flex:none;" title="Flits-markers &amp; golfvorm">
         <canvas id="waveformCanvas"></canvas>
         <div id="trimOverlayLeft" class="trim-shade left" style="width:0%"></div>
         <div id="trimOverlayRight" class="trim-shade right" style="width:0%"></div>
