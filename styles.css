@@ -400,7 +400,9 @@ body {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .progress-track {
@@ -428,7 +430,8 @@ body {
   padding: 7px 12px;
 }
 
-.transport-left, .transport-right {
+.transport-left,
+.transport-right {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -615,12 +618,12 @@ input[type="range"]::-webkit-slider-thumb {
   transition: 0.2s;
 }
 
-.switch input:checked + .slider-switch {
+.switch input:checked+.slider-switch {
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.switch input:checked + .slider-switch::before {
+.switch input:checked+.slider-switch::before {
   transform: translateX(16px);
 }
 
@@ -1019,11 +1022,14 @@ kbd {
 
   .actions-bar {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
   }
 
   .actions-bar .btn {
-    padding: 6px 10px;
+    padding: 6px 9px;
     font-size: 11px;
+    flex-shrink: 0;
   }
 }

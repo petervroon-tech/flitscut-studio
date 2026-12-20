@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.3';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.3';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.3';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.4';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.4';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.4';
 
 const PRESETS = {
   flitsend: {
@@ -1083,4 +1083,9 @@ class FlitsCutApp {
 
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js?v=1.5.4').then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
+  }
 });
