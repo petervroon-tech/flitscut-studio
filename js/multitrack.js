@@ -21,13 +21,14 @@ export const TRACK_DEFS = [
 let _clipSeq = 1;
 
 export class MultiTrackManager {
-  constructor({ containerEl, audioProcessor, onTimeChange, onSelectionChange, onAddMediaRequest, onClipsChanged }) {
+  constructor({ containerEl, audioProcessor, onTimeChange, onSelectionChange, onAddMediaRequest, onClipsChanged, onFilesDropped }) {
     this.container = containerEl;
     this.audioProcessor = audioProcessor;
     this.onTimeChange = onTimeChange || (() => {});
     this.onSelectionChange = onSelectionChange || (() => {});
     this.onAddMediaRequest = onAddMediaRequest || (() => {});
     this.onClipsChanged = onClipsChanged || (() => {});
+    this.onFilesDropped = onFilesDropped || null;
 
     this.tracks = TRACK_DEFS.map((t) => ({ ...t, muted: false }));
     this.clips = [];
@@ -495,6 +496,58 @@ export class MultiTrackManager {
           this.onClipsChanged();
         }
         this._dragState = null;
+      }
+    });
+
+    // External file Drag & Drop directly onto any of the 6 timeline tracks
+    this.container.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      const lane = e.target.closest('.mt-lane');
+      this.container.querySelectorAll('.mt-lane.drag-over').forEach((el) => {
+        if (el !== lane) el.classList.remove('drag-over');
+      });
+      if (lane) lane.classList.add('drag-over');
+    });
+
+    this.container.addEventListener('dragleave', (e) => {
+      const lane = e.target.closest('.mt-lane');
+      if (lane && !lane.contains(e.relatedTarget)) {
+        lane.classList.remove('drag-over');
+      }
+    });
+
+    this.container.addEventListener('drop', async (e) => {
+      const files = Array.from(e.dataTransfer?.files || []).filter(
+        (f) => f.type.startsWith('video/') || f.type.startsWith('audio/')
+      );
+      this.container.querySelectorAll('.mt-lane.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      if (files.length === 0) return;
+      e.preventDefault();
+
+      const lane = e.target.closest('.mt-lane');
+      const lanesInner = this.container.querySelector('.mt-lanes-inner');
+      let dropTime = this.currentTime;
+      if (lanesInner) {
+        const rect = lanesInner.getBoundingClientRect();
+        dropTime = Math.max(0, (e.clientX - rect.left) / this.zoomPxPerSec);
+      }
+
+      const requestedTrack = lane?.dataset.track || null;
+      if (this.onFilesDropped) {
+        await this.onFilesDropped(files, requestedTrack, dropTime);
+      } else {
+        let cursor = dropTime;
+        for (const file of files) {
+          const isAudio = file.type.startsWith('audio/');
+          let targetTrack = requestedTrack;
+          if (!targetTrack || (isAudio && targetTrack.startsWith('V')) || (!isAudio && targetTrack.startsWith('A'))) {
+            targetTrack = isAudio ? 'A2' : 'V2';
+          }
+          const added = await this.addMediaFile(file, targetTrack, cursor);
+          if (added) cursor += added.duration;
+        }
       }
     });
   }

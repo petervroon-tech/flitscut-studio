@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.6';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.6';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.6';
-import { MultiTrackManager } from './multitrack.js?v=1.9.6';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.7';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.7';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.7';
+import { MultiTrackManager } from './multitrack.js?v=1.9.7';
 
 const PRESETS = {
   flitsend: {
@@ -330,6 +330,24 @@ class FlitsCutApp {
           this.el.btnStop.disabled = false;
           this.el.btnExport.disabled = false;
         }
+      },
+      onFilesDropped: async (files, requestedTrack, dropTime) => {
+        let cursor = dropTime;
+        for (const file of files) {
+          const isAudio = file.type.startsWith('audio/');
+          if (!isAudio && !this.hasVideo) {
+            await this.loadVideoBlob(file);
+            cursor = this.duration;
+            continue;
+          }
+          let targetTrack = requestedTrack;
+          if (!targetTrack || (isAudio && targetTrack.startsWith('V')) || (!isAudio && targetTrack.startsWith('A'))) {
+            targetTrack = isAudio ? 'A2' : 'V2';
+          }
+          const added = await this.multiTrack.addMediaFile(file, targetTrack, cursor);
+          if (added) cursor += added.duration;
+        }
+        this.needsRender = true;
       }
     });
     this._bindEvents();
@@ -877,13 +895,25 @@ class FlitsCutApp {
     this.el.canvasStage.addEventListener('dragleave', () => {
       this.el.canvasStage.style.borderColor = '';
     });
-    this.el.canvasStage.addEventListener('drop', (e) => {
+    this.el.canvasStage.addEventListener('drop', async (e) => {
       e.preventDefault();
       this.el.canvasStage.style.borderColor = '';
-      const file = e.dataTransfer.files?.[0];
-      if (file && file.type.startsWith('video/')) {
-        this.loadVideoBlob(file);
+      const files = Array.from(e.dataTransfer?.files || []).filter(
+        (f) => f.type.startsWith('video/') || f.type.startsWith('audio/')
+      );
+      if (files.length === 0) return;
+      let cursor = this.timelineTime;
+      for (const file of files) {
+        if (file.type.startsWith('video/') && !this.hasVideo) {
+          await this.loadVideoBlob(file);
+          cursor = this.duration;
+        } else {
+          const targetTrack = file.type.startsWith('audio/') ? 'A2' : 'V2';
+          const added = await this.multiTrack.addMediaFile(file, targetTrack, cursor);
+          if (added) cursor += added.duration;
+        }
       }
+      this.needsRender = true;
     });
 
     // Demo Clip (inside Help modal)
@@ -2026,7 +2056,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.6').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.7').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
