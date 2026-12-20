@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.5';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.5';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.5';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.6';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.6';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.6';
 
 const PRESETS = {
   flitsend: {
@@ -676,14 +676,32 @@ class FlitsCutApp {
   _computeImpulse(time) {
     let impulse = 0;
     const decay = this.state.effectDecay;
+    const maxWindow = decay * 4.0;
     for (let i = 0; i < this.flashMarkers.length; i++) {
       const dt = time - this.flashMarkers[i];
-      if (dt >= 0 && dt < decay * 3.5) {
-        const val = Math.exp(-dt / (decay * 0.42));
+      if (dt >= 0 && dt < maxWindow) {
+        // Smooth ease-in (35ms) + smooth exponential ease-out + tail fade
+        const attack = Math.min(1, dt / 0.035);
+        const tailFade = 1 - Math.pow(dt / maxWindow, 2);
+        const val = attack * Math.exp(-dt / (decay * 0.55)) * tailFade;
         if (val > impulse) impulse = val;
       }
     }
     return impulse;
+  }
+
+  _computeCrossfade(time) {
+    if (this.highlightSegments.length <= 1) return 0;
+    const seg = this.highlightSegments[this.activeSegmentIndex];
+    if (!seg || this.activeSegmentIndex === 0) return 0;
+    const dt = time - seg.start;
+    const fadeDur = 0.28;
+    if (dt >= 0 && dt < fadeDur) {
+      const p = dt / fadeDur;
+      // Smoothstep curve from 1.0 (outgoing frame) -> 0.0 (incoming frame)
+      return 1 - (p * p * (3 - 2 * p));
+    }
+    return 0;
   }
 
   _syncUI() {
@@ -937,14 +955,12 @@ class FlitsCutApp {
                 if (this.state.loop) {
                   this.activeSegmentIndex = 0;
                   this.video.currentTime = this.highlightSegments[0].start;
-                  this.glProcessor.resetTemporal();
                 } else {
                   this.activeSegmentIndex = 0;
                   this.video.pause();
                 }
               } else {
                 this.video.currentTime = this.highlightSegments[this.activeSegmentIndex].start;
-                this.glProcessor.resetTemporal();
               }
             }
           } else if (t >= endSec) {
@@ -959,7 +975,9 @@ class FlitsCutApp {
 
         if (!this.video.paused || this.needsRender) {
           const impulse = this._computeImpulse(t);
-          this.glProcessor.render(this.video, this.state, t, impulse);
+          const crossfade = this._computeCrossfade(t);
+          this.state.keepPrevFrame = this.highlightSegments.length > 1;
+          this.glProcessor.render(this.video, this.state, t, impulse, crossfade);
           this._updatePlayhead();
           this.needsRender = false;
         }
@@ -1066,12 +1084,16 @@ class FlitsCutApp {
     for (let i = 0; i < segments.length; i++) {
       if (this.exportCancelled) break;
       const seg = segments[i];
+      this.activeSegmentIndex = i;
       this.el.exportStatusText.textContent = segments.length > 1
         ? `Highlight clip ${i + 1}/${segments.length} opnemen...`
         : 'Beelden & audio ruisonderdrukking worden opgenomen...';
 
+      if (i > 0 && recorder.state === 'recording') {
+        recorder.pause();
+      }
       this.video.currentTime = seg.start;
-      this.glProcessor.resetTemporal();
+      if (segments.length <= 1) this.glProcessor.resetTemporal();
       await new Promise((r) => {
         const onSeek = () => {
           this.video.removeEventListener('seeked', onSeek);
@@ -1080,6 +1102,9 @@ class FlitsCutApp {
         this.video.addEventListener('seeked', onSeek);
         setTimeout(onSeek, 500);
       });
+      if (i > 0 && recorder.state === 'paused') {
+        recorder.resume();
+      }
 
       this.video.playbackRate = this.state.playbackSpeed;
       await this.video.play();
@@ -1127,7 +1152,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.5.5').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.5.6').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

@@ -48,10 +48,11 @@ uniform float u_saturation;       // 0.5..2.0
 uniform float u_contrast;         // 0.7..1.8
 uniform float u_bloom;            // 0..1
 
-// Before / After compare & Social Aspect Crop
+// Before / After compare & Social Aspect Crop & Smooth Crossfade
 uniform float u_compare;          // 0 or 1
 uniform float u_splitX;           // 0..1
 uniform vec2 u_cropScale;         // cover-crop UV scale for social aspect ratios
+uniform float u_crossfade;        // 0..1 (outgoing frame blend for smooth cuts)
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -115,13 +116,14 @@ void main() {
     return;
   }
 
-  // 1. Zoom Punch & Camera Shake UV transform
+  // 1. Smooth Zoom Punch & Damped Sinusoidal Camera Shake UV transform
   vec2 uv = baseUv;
-  float zoomFactor = 1.0 + u_impulse * u_zoomPunch * 0.22;
+  float smoothZoom = smoothstep(0.0, 1.0, u_impulse);
+  float zoomFactor = 1.0 + smoothZoom * u_zoomPunch * 0.20;
   uv = (uv - 0.5) / zoomFactor + 0.5;
 
-  if (u_shake > 0.01 && u_impulse > 0.01) {
-    vec2 shakeOffset = hash2(floor(u_time * 60.0)) * (u_impulse * u_shake * 0.022);
+  if (u_shake > 0.01 && u_impulse > 0.005) {
+    vec2 shakeOffset = vec2(sin(u_time * 34.0), cos(u_time * 27.0)) * (u_impulse * u_shake * 0.016);
     uv += shakeOffset;
   }
   uv = clamp(uv, 0.001, 0.999);
@@ -176,8 +178,15 @@ void main() {
   // 8. Flash / Exposure Burst
   if (u_impulse > 0.005 && u_flashIntensity > 0.01) {
     float flash = u_impulse * u_flashIntensity;
-    col = col + vec3(flash * 0.65);
-    col = mix(col, vec3(1.0), clamp(flash * 0.28, 0.0, 0.7));
+    col = col + vec3(flash * 0.55);
+    col = mix(col, vec3(1.0), clamp(flash * 0.22, 0.0, 0.6));
+  }
+
+  // 9. Smooth Crossfade Transition from previous clip frame
+  if (u_crossfade > 0.005 && u_hasPrevFrame > 0.5) {
+    vec2 prevUv = vec2(v_uv.x, 1.0 - v_uv.y);
+    vec3 prev = texture(u_prevTex, prevUv).rgb;
+    col = mix(col, prev, clamp(u_crossfade, 0.0, 1.0));
   }
 
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -253,7 +262,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
-      'u_compare', 'u_splitX', 'u_cropScale'
+      'u_compare', 'u_splitX', 'u_cropScale', 'u_crossfade'
     ];
     this.uniforms = {};
     for (const n of names) {
@@ -285,7 +294,7 @@ export class WebGLVideoProcessor {
     this.hasPrevFrame = false;
   }
 
-  render(source, params, time, impulse) {
+  render(source, params, time, impulse, crossfade = 0) {
     const gl = this.gl;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -325,15 +334,18 @@ export class WebGLVideoProcessor {
     gl.uniform1f(this.uniforms.u_splitX, params.splitX);
     const crop = params.cropScale || [1.0, 1.0];
     gl.uniform2f(this.uniforms.u_cropScale, crop[0], crop[1]);
+    gl.uniform1f(this.uniforms.u_crossfade, crossfade);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    // Copy rendered framebuffer into prevTex for temporal denoise on next frame
-    if (params.temporalDenoise > 0.01) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.prevTex);
-      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
-      this.hasPrevFrame = true;
+    // Copy rendered framebuffer into prevTex for temporal denoise or smooth crossfade transitions
+    if (params.temporalDenoise > 0.01 || params.keepPrevFrame) {
+      if (crossfade < 0.05) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.prevTex);
+        gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
+        this.hasPrevFrame = true;
+      }
     } else {
       this.hasPrevFrame = false;
     }
