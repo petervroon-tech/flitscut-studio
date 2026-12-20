@@ -366,6 +366,7 @@ class FlitsCutApp {
       btnAutoHighlights: document.getElementById('btnAutoHighlights'),
       btnAutoFullTop: document.getElementById('btnAutoFullTop'),
       btnAutoFullPanel: document.getElementById('btnAutoFullPanel'),
+      btnAutoFullEmpty: document.getElementById('btnAutoFullEmpty'),
       publishApprovalModal: document.getElementById('publishApprovalModal'),
       approvalSummary: document.getElementById('approvalSummary'),
       btnApprovalPreview: document.getElementById('btnApprovalPreview'),
@@ -596,6 +597,7 @@ class FlitsCutApp {
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
     this.el.btnAutoFullTop.addEventListener('click', () => this.runAutonomousVroonphotoClip());
     this.el.btnAutoFullPanel.addEventListener('click', () => this.runAutonomousVroonphotoClip());
+    this.el.btnAutoFullEmpty?.addEventListener('click', () => this.runAutonomousVroonphotoClip());
 
     this.el.btnApprovalPreview.addEventListener('click', () => {
       this.el.publishApprovalModal.style.display = 'none';
@@ -711,10 +713,15 @@ class FlitsCutApp {
     });
 
     // File open & Drag/Drop
-    this.el.fileInput.addEventListener('change', (e) => {
+    this.el.fileInput.addEventListener('change', async (e) => {
       if (e.target.files && e.target.files[0]) {
-        this.loadVideoBlob(e.target.files[0]);
+        const file = e.target.files[0];
         e.target.value = '';
+        await this.loadVideoBlob(file);
+        if (this.pendingAutoClip && this.hasVideo) {
+          this.pendingAutoClip = false;
+          this.runAutonomousVroonphotoClip();
+        }
       }
     });
 
@@ -1170,11 +1177,17 @@ class FlitsCutApp {
   }
 
   async runAutonomousVroonphotoClip() {
-    if (!this.hasVideo) return;
+    if (!this.hasVideo) {
+      this.pendingAutoClip = true;
+      this.el.fileInput.click();
+      return;
+    }
+    document.querySelector('.tab-btn[data-tab="socials"]')?.click();
     this.el.btnAutoFullTop.disabled = true;
     this.el.btnAutoFullPanel.disabled = true;
-    this.el.btnAutoFullTop.textContent = '⏳ Bezig...';
-    this.el.btnAutoFullPanel.textContent = '⏳ Zelfstandig monteren...';
+    if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = true;
+    this.el.btnAutoFullTop.textContent = '⏳ AI Bezig...';
+    this.el.btnAutoFullPanel.textContent = '⏳ AI maakt spetterende clip...';
 
     try {
       // 1. Apply @Vroonphoto Aftermovie settings (or saved personal style)
@@ -1216,8 +1229,9 @@ class FlitsCutApp {
     } finally {
       this.el.btnAutoFullTop.disabled = false;
       this.el.btnAutoFullPanel.disabled = false;
-      this.el.btnAutoFullTop.textContent = '🤖 Zelfstandig Clip';
-      this.el.btnAutoFullPanel.textContent = '🤖 Genereer volledig zelfstandig in mijn stijl';
+      if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = false;
+      this.el.btnAutoFullTop.textContent = '🤖✨ AI Spetterende Clip';
+      this.el.btnAutoFullPanel.textContent = '🤖✨ AI: Maak Spetterende Clip';
     }
   }
 
