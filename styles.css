@@ -988,3 +988,42 @@ kbd {
   flex-direction: column;
   gap: 4px;
 }
+
+/* Extra mobile polish for iPhone topbar & version badge */
+.brand h1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.version-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .brand .subtitle {
+    display: none;
+  }
+
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+  }
+
+  .brand h1 {
+    font-size: 14px;
+  }
+
+  .actions-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .actions-bar .btn {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+}
