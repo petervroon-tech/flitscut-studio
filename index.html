@@ -395,6 +395,30 @@
               <span>🔥 Sterkste Hook als 1e clip (CapCut stijl)</span>
             </label>
 
+            <div class="control-group">
+              <div class="control-label">
+                <span>🎵 Muziek bij AI Clip</span>
+                <span class="val" id="musicFileLabel">Geen muziek</span>
+              </div>
+              <div class="aspect-grid" id="musicModeGrid">
+                <button class="chip active" data-music="none">🔇 Geen muziek</button>
+                <button class="chip" data-music="house">🎧 Festival House</button>
+                <button class="chip" data-music="trap">🔥 Dark Trap</button>
+                <button class="chip" data-music="concert">🎸 Live Energy</button>
+                <button class="chip" data-music="lofi">🌅 Chill Lo-Fi</button>
+                <button class="chip" data-music="custom" id="btnPickMusicFile">📁 Eigen Muziek</button>
+              </div>
+              <input id="musicFileInput" type="file" accept="audio/*" hidden />
+            </div>
+
+            <div class="control-group" id="musicVolumeGroup">
+              <div class="control-label">
+                <span>Muziek Volume</span>
+                <span class="val" id="valMusicVolume">55%</span>
+              </div>
+              <input type="range" id="musicVolumeSlider" min="0" max="100" step="1" value="55" />
+            </div>
+
             <button id="btnAutoFullPanel" class="btn btn-flash">
               🤖✨ AI: Maak Spetterende Clip
             </button>
@@ -567,6 +591,29 @@
       </div>
       <div class="modal-body" style="gap:12px;">
         <p id="approvalSummary" style="color:var(--text); font-size:13px;"></p>
+
+        <div class="control-group" style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+          <div class="control-label" style="margin-bottom:6px;">
+            <span>🎵 Muziek toevoegen aan deze AI clip?</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="approvalMusicSelect" style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;">
+              <option value="none">🔇 Geen muziek (alleen origineel geluid)</option>
+              <option value="house">🎧 AI Beat: Festival House (126 BPM)</option>
+              <option value="trap">🔥 AI Beat: Dark Trap (138 BPM)</option>
+              <option value="concert">🎸 AI Beat: Live Energy (120 BPM)</option>
+              <option value="lofi">🌅 AI Beat: Chill Lo-Fi (85 BPM)</option>
+              <option value="custom">📁 Eigen muziekbestand...</option>
+            </select>
+            <button id="approvalMusicFileBtn" class="btn btn-secondary btn-sm" style="display:none;">Kies bestand</button>
+          </div>
+          <div class="control-label" style="margin-top:8px;">
+            <span>Muziek Volume</span>
+            <span class="val" id="valApprovalMusicVolume">55%</span>
+          </div>
+          <input type="range" id="approvalMusicVolumeSlider" min="0" max="100" step="1" value="55" />
+        </div>
+
         <p class="help-text">Je kunt eerst de preview bekijken in de editor voordat je toestemming geeft voor export en publicatie.</p>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
           <button id="btnApprovalPreview" class="btn btn-secondary">▶ Eerst Preview Bekijken</button>

@@ -18,6 +18,17 @@ export class AudioNoiseProcessor {
     this.gateThresholdDb = -50;
     this.isGateOpen = true;
 
+    // Background Music state ('none' | 'house' | 'trap' | 'concert' | 'lofi' | 'custom')
+    this.musicMode = 'none';
+    this.musicVolume = 0.55;
+    this.musicEl = null;
+    this.musicSource = null;
+    this.musicGain = null;
+    this.musicUrl = null;
+    this._musicTimer = null;
+    this._musicStep = 0;
+    this._musicPlaying = false;
+
     this._timeData = new Float32Array(1024);
   }
 
@@ -61,6 +72,10 @@ export class AudioNoiseProcessor {
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 1.0;
+
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicVolume;
+    this.musicGain.connect(this.masterGain);
 
     this.exportDest = this.ctx.createMediaStreamDestination();
 
@@ -155,6 +170,219 @@ export class AudioNoiseProcessor {
     this.ensureInit();
     const tracks = this.exportDest.stream.getAudioTracks();
     return tracks.length > 0 ? tracks[0] : null;
+  }
+
+  setMusicFile(file) {
+    this.ensureInit();
+    if (!this.musicEl) {
+      this.musicEl = document.createElement('audio');
+      this.musicEl.loop = true;
+      this.musicEl.crossOrigin = 'anonymous';
+      this.musicSource = this.ctx.createMediaElementSource(this.musicEl);
+      this.musicSource.connect(this.musicGain);
+    }
+    if (this.musicUrl) URL.revokeObjectURL(this.musicUrl);
+    this.musicUrl = URL.createObjectURL(file);
+    this.musicEl.src = this.musicUrl;
+    this.musicEl.load();
+    this.musicMode = 'custom';
+  }
+
+  setMusicConfig({ mode, volume }) {
+    if (mode !== undefined) {
+      const changed = this.musicMode !== mode;
+      this.musicMode = mode;
+      if (changed && this._musicPlaying) {
+        this.stopMusic();
+        this.startMusic();
+      }
+    }
+    if (volume !== undefined) {
+      this.musicVolume = volume;
+      if (this.ctx && this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.03);
+      }
+    }
+  }
+
+  startMusic() {
+    if (this.musicMode === 'none') {
+      this.stopMusic();
+      return;
+    }
+    this.ensureInit();
+    this._musicPlaying = true;
+
+    if (this.musicMode === 'custom') {
+      if (this._musicTimer) {
+        clearInterval(this._musicTimer);
+        this._musicTimer = null;
+      }
+      if (this.musicEl && this.musicEl.src) {
+        this.musicEl.play().catch(() => {});
+      }
+      return;
+    }
+
+    if (this.musicEl && !this.musicEl.paused) {
+      this.musicEl.pause();
+    }
+    if (this._musicTimer) return;
+
+    const bpms = { house: 126, trap: 138, concert: 120, lofi: 85 };
+    const bpm = bpms[this.musicMode] || 124;
+    const stepMs = (60 / bpm / 2) * 1000; // 8th-note grid
+
+    this._triggerMusicStep();
+    this._musicTimer = setInterval(() => this._triggerMusicStep(), stepMs);
+  }
+
+  stopMusic() {
+    this._musicPlaying = false;
+    if (this._musicTimer) {
+      clearInterval(this._musicTimer);
+      this._musicTimer = null;
+    }
+    if (this.musicEl && !this.musicEl.paused) {
+      this.musicEl.pause();
+    }
+  }
+
+  _triggerMusicStep() {
+    if (!this.ctx || !this.musicGain || this.musicMode === 'none' || this.musicMode === 'custom') return;
+    const t = this.ctx.currentTime + 0.01;
+    const step = this._musicStep % 16;
+    this._musicStep++;
+
+    const mode = this.musicMode;
+    // Kick patterns
+    const kickSteps = mode === 'house' ? [0, 2, 4, 6, 8, 10, 12, 14]
+      : mode === 'trap' ? [0, 3, 6, 10, 12]
+      : mode === 'concert' ? [0, 2, 4, 6, 8, 10, 12, 14]
+      : [0, 6, 8, 14];
+    if (kickSteps.includes(step)) {
+      this._playKick(t, mode === 'trap' ? 115 : 135, mode === 'lofi' ? 0.35 : 0.65);
+    }
+
+    // Snare / Clap
+    const snareSteps = mode === 'trap' ? [4, 12] : [2, 6, 10, 14];
+    if (mode !== 'house' && snareSteps.includes(step)) {
+      this._playSnare(t, mode === 'lofi' ? 0.14 : 0.28);
+    } else if (mode === 'house' && (step === 2 || step === 6 || step === 10 || step === 14)) {
+      this._playSnare(t, 0.2);
+    }
+
+    // Hi-hat
+    if (mode === 'house' && step % 2 === 1) {
+      this._playHat(t, 0.12);
+    } else if (mode === 'trap') {
+      this._playHat(t, step % 2 === 0 ? 0.11 : 0.07);
+    } else if (mode === 'concert' && step % 2 === 1) {
+      this._playHat(t, 0.1);
+    } else if (mode === 'lofi' && step % 2 === 0) {
+      this._playHat(t, 0.05);
+    }
+
+    // Bass & Chord stabs
+    const roots = mode === 'trap' ? [55, 55, 65.41, 49] : mode === 'lofi' ? [110, 98, 87.31, 98] : [65.41, 73.42, 82.41, 73.42];
+    const barIdx = Math.floor(this._musicStep / 16) % roots.length;
+    const root = roots[barIdx];
+
+    if (step === 0 || step === 4 || step === 8 || step === 12) {
+      this._playBass(t, root, mode === 'trap' ? 0.28 : 0.22);
+    }
+    if (step === 0 || step === 6 || step === 12) {
+      const chordFreqs = [root * 4, root * 5, root * 6];
+      this._playChord(t, chordFreqs, mode === 'lofi' ? 0.08 : 0.1, mode === 'lofi' ? 0.45 : 0.2);
+    }
+  }
+
+  _playKick(t, startFreq, vol) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+
+  _playSnare(t, vol) {
+    const len = Math.floor(this.ctx.sampleRate * 0.12);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1100;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.musicGain);
+    src.start(t);
+  }
+
+  _playHat(t, vol) {
+    const len = Math.floor(this.ctx.sampleRate * 0.04);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 6500;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.musicGain);
+    src.start(t);
+  }
+
+  _playBass(t, freq, vol) {
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(280, t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + 0.27);
+  }
+
+  _playChord(t, freqs, vol, dur) {
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, t);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    lp.connect(g);
+    g.connect(this.musicGain);
+    for (const f of freqs) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.connect(lp);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
   }
 
   /**

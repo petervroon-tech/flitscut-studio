@@ -287,7 +287,10 @@ class FlitsCutApp {
       hookFirst: true,
       hookText: '',
       captionStyle: 'capcut',
-      showProgressBar: true
+      showProgressBar: true,
+      musicMode: 'none',
+      musicVolume: 0.55,
+      musicFileName: ''
     };
 
     this._bindElements();
@@ -367,6 +370,14 @@ class FlitsCutApp {
       btnAutoFullTop: document.getElementById('btnAutoFullTop'),
       btnAutoFullPanel: document.getElementById('btnAutoFullPanel'),
       btnAutoFullEmpty: document.getElementById('btnAutoFullEmpty'),
+      musicFileLabel: document.getElementById('musicFileLabel'),
+      musicFileInput: document.getElementById('musicFileInput'),
+      musicVolumeSlider: document.getElementById('musicVolumeSlider'),
+      valMusicVolume: document.getElementById('valMusicVolume'),
+      approvalMusicSelect: document.getElementById('approvalMusicSelect'),
+      approvalMusicFileBtn: document.getElementById('approvalMusicFileBtn'),
+      approvalMusicVolumeSlider: document.getElementById('approvalMusicVolumeSlider'),
+      valApprovalMusicVolume: document.getElementById('valApprovalMusicVolume'),
       publishApprovalModal: document.getElementById('publishApprovalModal'),
       approvalSummary: document.getElementById('approvalSummary'),
       btnApprovalPreview: document.getElementById('btnApprovalPreview'),
@@ -599,6 +610,52 @@ class FlitsCutApp {
     this.el.btnAutoFullPanel.addEventListener('click', () => this.runAutonomousVroonphotoClip());
     this.el.btnAutoFullEmpty?.addEventListener('click', () => this.runAutonomousVroonphotoClip());
 
+    // Music selection & volume (panel + approval modal)
+    document.querySelectorAll('.chip[data-music]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const mode = chip.dataset.music;
+        if (mode === 'custom') {
+          this.el.musicFileInput.click();
+        } else {
+          this._setMusicMode(mode);
+        }
+      });
+    });
+
+    this.el.musicFileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) {
+        this.audioProcessor.setMusicFile(file);
+        this._setMusicMode('custom', file.name);
+        e.target.value = '';
+      }
+    });
+
+    const onMusicVolChange = (pct) => {
+      const vol = Math.max(0, Math.min(1, Number(pct) / 100));
+      this.state.musicVolume = vol;
+      this.el.musicVolumeSlider.value = pct;
+      this.el.approvalMusicVolumeSlider.value = pct;
+      this.el.valMusicVolume.textContent = `${pct}%`;
+      this.el.valApprovalMusicVolume.textContent = `${pct}%`;
+      this.audioProcessor.setMusicConfig({ volume: vol });
+    };
+    this.el.musicVolumeSlider.addEventListener('input', (e) => onMusicVolChange(e.target.value));
+    this.el.approvalMusicVolumeSlider.addEventListener('input', (e) => onMusicVolChange(e.target.value));
+
+    this.el.approvalMusicSelect.addEventListener('change', (e) => {
+      const mode = e.target.value;
+      if (mode === 'custom') {
+        this.el.approvalMusicFileBtn.style.display = 'inline-flex';
+        if (!this.state.musicFileName) this.el.musicFileInput.click();
+        else this._setMusicMode('custom', this.state.musicFileName);
+      } else {
+        this.el.approvalMusicFileBtn.style.display = 'none';
+        this._setMusicMode(mode);
+      }
+    });
+    this.el.approvalMusicFileBtn.addEventListener('click', () => this.el.musicFileInput.click());
+
     this.el.btnApprovalPreview.addEventListener('click', () => {
       this.el.publishApprovalModal.style.display = 'none';
       if (this.highlightSegments.length > 0) {
@@ -810,9 +867,11 @@ class FlitsCutApp {
     // Video events
     this.video.addEventListener('play', () => {
       this.audioProcessor.ensureInit();
+      this.audioProcessor.startMusic();
       this.el.btnPlayPause.textContent = '⏸';
     });
     this.video.addEventListener('pause', () => {
+      if (!this.isExporting) this.audioProcessor.stopMusic();
       this.el.btnPlayPause.textContent = '▶';
     });
 
@@ -1174,6 +1233,26 @@ class FlitsCutApp {
     this.glProcessor.resize(w, h);
     this.el.badgeResolution.textContent = `${w}×${h} (${mode === 'original' ? 'Origineel' : mode}) • ${this.duration.toFixed(1)}s`;
     this.needsRender = true;
+  }
+
+  _setMusicMode(mode, fileName = '') {
+    this.state.musicMode = mode;
+    if (fileName) this.state.musicFileName = fileName;
+    const labels = {
+      none: 'Geen muziek',
+      house: '🎧 Festival House',
+      trap: '🔥 Dark Trap',
+      concert: '🎸 Live Energy',
+      lofi: '🌅 Chill Lo-Fi',
+      custom: this.state.musicFileName ? `📁 ${this.state.musicFileName}` : '📁 Eigen Muziek'
+    };
+    this.el.musicFileLabel.textContent = labels[mode] || 'Geen muziek';
+    document.querySelectorAll('.chip[data-music]').forEach((c) => {
+      c.classList.toggle('active', c.dataset.music === mode);
+    });
+    this.el.approvalMusicSelect.value = mode;
+    this.el.approvalMusicFileBtn.style.display = mode === 'custom' ? 'inline-flex' : 'none';
+    this.audioProcessor.setMusicConfig({ mode, volume: this.state.musicVolume });
   }
 
   async runAutonomousVroonphotoClip() {
@@ -1726,6 +1805,7 @@ class FlitsCutApp {
     this.el.compareDivider.style.display = prevCompare ? 'block' : 'none';
     this.el.exportOverlay.style.display = 'none';
     this.isExporting = false;
+    this.audioProcessor.stopMusic();
 
     if (!this.exportCancelled && chunks.length > 0) {
       const actualMime = mimeType || recorder.mimeType || 'video/mp4';
@@ -1745,7 +1825,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.2').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.4').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }

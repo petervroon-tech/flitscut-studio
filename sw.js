@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flitscut-v1.9.3';
+const CACHE_NAME = 'flitscut-v1.9.4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
