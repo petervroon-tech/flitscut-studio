@@ -83,7 +83,19 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 52vw;
+  scrollbar-width: none;
+}
+
+.presets-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.presets-bar .chip {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .label-muted {

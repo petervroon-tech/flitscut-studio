@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.1';
 
 const PRESETS = {
   flitsend: {
@@ -74,6 +74,114 @@ const PRESETS = {
     audioLowpass: 10500,
     audioGate: -42,
     audioCompression: 0.6
+  },
+  concert: {
+    spatialDenoise: 0.42,
+    temporalDenoise: 0.22,
+    sharpen: 0.48,
+    flashIntensity: 0.55,
+    zoomPunch: 0.45,
+    rgbSplit: 0.15,
+    shake: 0.1,
+    effectDecay: 0.24,
+    saturation: 1.30,
+    contrast: 1.16,
+    bloom: 0.48,
+    audioDenoiseEnabled: true,
+    audioHighpass: 65,
+    audioLowpass: 16500,
+    audioGate: -56,
+    audioCompression: 0.5
+  },
+  cinema: {
+    spatialDenoise: 0.38,
+    temporalDenoise: 0.2,
+    sharpen: 0.42,
+    flashIntensity: 0.22,
+    zoomPunch: 0.25,
+    rgbSplit: 0.0,
+    shake: 0.0,
+    effectDecay: 0.32,
+    saturation: 1.22,
+    contrast: 1.18,
+    bloom: 0.18,
+    audioDenoiseEnabled: true,
+    audioHighpass: 85,
+    audioLowpass: 14000,
+    audioGate: -50,
+    audioCompression: 0.45
+  },
+  golden: {
+    spatialDenoise: 0.35,
+    temporalDenoise: 0.18,
+    sharpen: 0.36,
+    flashIntensity: 0.25,
+    zoomPunch: 0.2,
+    rgbSplit: 0.0,
+    shake: 0.0,
+    effectDecay: 0.30,
+    saturation: 1.20,
+    contrast: 1.08,
+    bloom: 0.28,
+    audioDenoiseEnabled: true,
+    audioHighpass: 90,
+    audioLowpass: 13500,
+    audioGate: -48,
+    audioCompression: 0.4
+  },
+  bassdrop: {
+    spatialDenoise: 0.22,
+    temporalDenoise: 0.0,
+    sharpen: 0.55,
+    flashIntensity: 1.1,
+    zoomPunch: 0.8,
+    rgbSplit: 0.75,
+    shake: 0.6,
+    effectDecay: 0.18,
+    saturation: 1.32,
+    contrast: 1.24,
+    bloom: 0.35,
+    audioDenoiseEnabled: true,
+    audioHighpass: 55,
+    audioLowpass: 17000,
+    audioGate: -60,
+    audioCompression: 0.7
+  },
+  retro: {
+    spatialDenoise: 0.1,
+    temporalDenoise: 0.0,
+    sharpen: 0.2,
+    flashIntensity: 0.4,
+    zoomPunch: 0.25,
+    rgbSplit: 0.65,
+    shake: 0.22,
+    effectDecay: 0.28,
+    saturation: 0.88,
+    contrast: 1.12,
+    bloom: 0.35,
+    audioDenoiseEnabled: true,
+    audioHighpass: 120,
+    audioLowpass: 8500,
+    audioGate: -46,
+    audioCompression: 0.55
+  },
+  bw: {
+    spatialDenoise: 0.4,
+    temporalDenoise: 0.2,
+    sharpen: 0.55,
+    flashIntensity: 0.35,
+    zoomPunch: 0.3,
+    rgbSplit: 0.0,
+    shake: 0.05,
+    effectDecay: 0.26,
+    saturation: 0.0,
+    contrast: 1.38,
+    bloom: 0.15,
+    audioDenoiseEnabled: true,
+    audioHighpass: 85,
+    audioLowpass: 14000,
+    audioGate: -50,
+    audioCompression: 0.5
   },
   reset: {
     spatialDenoise: 0.0,
@@ -1587,7 +1695,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.1').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
