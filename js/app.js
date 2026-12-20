@@ -290,6 +290,7 @@ class FlitsCutApp {
     this.el.fileInput.addEventListener('change', (e) => {
       if (e.target.files && e.target.files[0]) {
         this.loadVideoBlob(e.target.files[0]);
+        e.target.value = '';
       }
     });
 
@@ -419,47 +420,83 @@ class FlitsCutApp {
   }
 
   async loadVideoBlob(blob) {
-    if (this.videoUrl) URL.revokeObjectURL(this.videoUrl);
-    this.videoUrl = URL.createObjectURL(blob);
-    this.video.src = this.videoUrl;
+    try {
+      this.el.badgeResolution.textContent = 'Video laden...';
+      if (this.videoUrl) URL.revokeObjectURL(this.videoUrl);
+      this.videoUrl = URL.createObjectURL(blob);
+      this.video.src = this.videoUrl;
+      this.video.load();
 
-    await new Promise((resolve, reject) => {
-      this.video.onloadedmetadata = resolve;
-      this.video.onerror = reject;
-    });
+      await new Promise((resolve, reject) => {
+        const onMeta = () => {
+          cleanup();
+          resolve();
+        };
+        const onErr = () => {
+          cleanup();
+          reject(new Error('Videoformaat of codec wordt niet ondersteund door deze browser.'));
+        };
+        const cleanup = () => {
+          this.video.removeEventListener('loadedmetadata', onMeta);
+          this.video.removeEventListener('error', onErr);
+        };
+        this.video.addEventListener('loadedmetadata', onMeta);
+        this.video.addEventListener('error', onErr);
+      });
 
-    this.hasVideo = true;
-    this.duration = this.video.duration || 1;
-    this.state.trimIn = 0;
-    this.state.trimOut = 1;
-    this.flashMarkers = [];
+      this.hasVideo = true;
+      this.duration = this.video.duration || 1;
+      this.state.trimIn = 0;
+      this.state.trimOut = 1;
+      this.flashMarkers = [];
 
-    const vw = this.video.videoWidth || 1280;
-    const vh = this.video.videoHeight || 720;
-    this.glProcessor.resize(vw, vh);
+      const applyResolution = () => {
+        let vw = this.video.videoWidth || 1280;
+        let vh = this.video.videoHeight || 720;
+        // Cap processing resolution to 1920px max side so 4K 5-min mobile videos stay smooth
+        const maxDim = 1920;
+        if (vw > maxDim || vh > maxDim) {
+          const scale = maxDim / Math.max(vw, vh);
+          vw = Math.round(vw * scale);
+          vh = Math.round(vh * scale);
+        }
+        this.glProcessor.resize(vw, vh);
+        this.el.badgeResolution.textContent = `${vw}×${vh} • ${this.duration.toFixed(1)}s`;
+      };
 
-    this.el.emptyState.style.display = 'none';
-    this.el.badgeResolution.textContent = `${vw}×${vh} • ${this.duration.toFixed(1)}s`;
-    this.el.btnPlayPause.disabled = false;
-    this.el.btnStop.disabled = false;
-    this.el.btnAddMarker.disabled = false;
-    this.el.btnExport.disabled = false;
-    this.el.btnAutoBpm.disabled = false;
-    this.el.btnDetectBeats.disabled = false;
-    this.el.btnClearMarkers.disabled = false;
+      applyResolution();
+      this.video.addEventListener('loadeddata', applyResolution, { once: true });
 
-    this._syncUI();
-    this._updateTrimOverlays();
-    this._renderMarkers();
-    this._updateBadges();
+      this.el.emptyState.style.display = 'none';
+      this.el.btnPlayPause.disabled = false;
+      this.el.btnStop.disabled = false;
+      this.el.btnAddMarker.disabled = false;
+      this.el.btnExport.disabled = false;
+      this.el.btnAutoBpm.disabled = false;
+      this.el.btnDetectBeats.disabled = false;
+      this.el.btnClearMarkers.disabled = false;
 
-    // Decode waveform & peaks in background
-    const analysis = await this.audioProcessor.analyzeAudioBuffer(blob);
-    this.waveform = analysis.waveform;
-    this.detectedPeaks = analysis.peaks;
-    this._drawWaveform();
+      this._syncUI();
+      this._updateTrimOverlays();
+      this._renderMarkers();
+      this._updateBadges();
 
-    this.video.currentTime = 0.01;
+      // Decode waveform & peaks in background (skipped automatically if >50 MB to prevent OOM)
+      this.waveform = null;
+      this.detectedPeaks = [];
+      this._drawWaveform();
+
+      const analysis = await this.audioProcessor.analyzeAudioBuffer(blob);
+      this.waveform = analysis.waveform;
+      this.detectedPeaks = analysis.peaks;
+      this._drawWaveform();
+
+      this.video.currentTime = 0.01;
+    } catch (err) {
+      console.error(err);
+      this.el.badgeResolution.textContent = 'Fout bij laden';
+      alert('Kon deze video niet openen: ' + (err.message || 'onbekende fout'));
+    }
   }
 
   togglePlay() {
@@ -537,7 +574,15 @@ class FlitsCutApp {
       ctx.stroke();
     }
 
-    if (!this.waveform) return;
+    if (!this.waveform) {
+      if (this.hasVideo) {
+        ctx.fillStyle = 'rgba(145, 153, 176, 0.55)';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Directe streaming-modus actief (tik/klik op tijdlijn om te springen)', canvas.width / 2, canvas.height / 2 + 4);
+      }
+      return;
+    }
 
     const midY = canvas.height / 2;
     const barW = canvas.width / this.waveform.length;

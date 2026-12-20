@@ -138,6 +138,11 @@ export class AudioNoiseProcessor {
    * Decode audio from a video File/Blob to compute waveform bars & beat peaks
    */
   async analyzeAudioBuffer(blob) {
+    // Prevent OOM on mobile/iPad/iPhone for large 5-min+ video files
+    const MAX_DECODE_BYTES = 50 * 1024 * 1024;
+    if (blob.size > MAX_DECODE_BYTES) {
+      return { waveform: null, peaks: [], duration: 0, skippedLargeFile: true };
+    }
     try {
       const arrayBuf = await blob.arrayBuffer();
       const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
