@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.5.7" />
+  <link rel="stylesheet" href="styles.css?v=1.6.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.5.7</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.6.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -331,25 +331,51 @@
 
           <div class="panel-section">
             <div class="section-title">
-              <h3>Auto Highlights Samenstellen</h3>
+              <h3>CapCut Smart Auto-Montage</h3>
               <span class="hint">AI/Actie Scan</span>
             </div>
-            <p class="help-text">Zoekt automatisch de meest dynamische momenten uit je video en voegt ze samen tot één flitsende social-clip.</p>
+            <p class="help-text">Analyseert beweging, scherpte, belichting &amp; audio-pieken en monteert automatisch een strakke social-clip.</p>
 
             <div class="control-group">
               <div class="control-label">
-                <span>Doelduur van de Social Clip</span>
-                <span class="val" id="valHighlightDuration">30s</span>
+                <span>Montage Stijl</span>
               </div>
               <div class="aspect-grid">
-                <button class="chip" data-hldur="15">⚡ 15 sec</button>
-                <button class="chip active" data-hldur="30">🔥 30 sec</button>
-                <button class="chip" data-hldur="60">🎬 60 sec</button>
+                <button class="chip active" data-hlstyle="viral">⚡ Viral Flits</button>
+                <button class="chip" data-hlstyle="dynamic">🎬 Dynamisch</button>
+                <button class="chip" data-hlstyle="chill">🌅 Sfeervol</button>
               </div>
             </div>
 
+            <div class="control-group">
+              <div class="control-label">
+                <span>Totale Lengte Social Clip</span>
+                <span class="val" id="valHighlightDuration">30s</span>
+              </div>
+              <input type="range" id="highlightTotalSlider" min="5" max="180" step="1" value="30" />
+              <div class="aspect-grid" style="margin-top:4px;">
+                <button class="chip" data-hldur="15">15s</button>
+                <button class="chip active" data-hldur="30">30s</button>
+                <button class="chip" data-hldur="60">60s</button>
+                <button class="chip" data-hldur="90">90s</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <span>Duur per Losse Scene (Clipje)</span>
+                <span class="val" id="valHighlightClipLen">2.0s</span>
+              </div>
+              <input type="range" id="highlightClipSlider" min="0.8" max="8.0" step="0.1" value="2.0" />
+            </div>
+
+            <label class="toggle-inline">
+              <input type="checkbox" id="toggleHookFirst" checked />
+              <span>🔥 Sterkste Hook als 1e clip (CapCut stijl)</span>
+            </label>
+
             <button id="btnAutoHighlights" class="btn btn-primary" disabled>
-              ✨ Genereer Highlight Reel
+              ✨ Genereer Social Clip
             </button>
             <button id="btnClearHighlights" class="btn btn-ghost btn-sm" disabled style="display:none;">
               ↺ Terug naar volledige video
@@ -432,7 +458,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.5.7 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 1.6.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -498,6 +524,6 @@
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.5.7"></script>
+  <script type="module" src="js/app.js?v=1.6.0"></script>
 </body>
 </html>

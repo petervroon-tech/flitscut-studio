@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.5.7';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.5.7';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.5.7';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.6.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.6.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.6.0';
 
 const PRESETS = {
   flitsend: {
@@ -131,7 +131,10 @@ class FlitsCutApp {
       loop: true,
       aspectMode: 'original',
       cropScale: [1, 1],
-      highlightTargetSec: 30
+      highlightTargetSec: 30,
+      highlightClipSec: 2.0,
+      highlightStyle: 'viral',
+      hookFirst: true
     };
 
     this._bindElements();
@@ -179,6 +182,10 @@ class FlitsCutApp {
       btnClearHighlights: document.getElementById('btnClearHighlights'),
       highlightStatus: document.getElementById('highlightStatus'),
       valHighlightDuration: document.getElementById('valHighlightDuration'),
+      highlightTotalSlider: document.getElementById('highlightTotalSlider'),
+      highlightClipSlider: document.getElementById('highlightClipSlider'),
+      valHighlightClipLen: document.getElementById('valHighlightClipLen'),
+      toggleHookFirst: document.getElementById('toggleHookFirst'),
 
       exportOverlay: document.getElementById('exportOverlay'),
       exportProgressBar: document.getElementById('exportProgressBar'),
@@ -257,14 +264,64 @@ class FlitsCutApp {
       });
     });
 
-    // Highlight target duration chips
+    // CapCut Montage Style chips
+    document.querySelectorAll('.chip[data-hlstyle]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip[data-hlstyle]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        const st = chip.dataset.hlstyle;
+        this.state.highlightStyle = st;
+        if (st === 'viral') {
+          this.state.highlightClipSec = 1.5;
+          this.state.flashIntensity = 0.75;
+          this.state.zoomPunch = 0.55;
+          this.state.rgbSplit = 0.45;
+          this.state.shake = 0.25;
+        } else if (st === 'dynamic') {
+          this.state.highlightClipSec = 2.5;
+          this.state.flashIntensity = 0.45;
+          this.state.zoomPunch = 0.35;
+          this.state.rgbSplit = 0.2;
+          this.state.shake = 0.1;
+        } else {
+          this.state.highlightClipSec = 4.5;
+          this.state.flashIntensity = 0.15;
+          this.state.zoomPunch = 0.15;
+          this.state.rgbSplit = 0.0;
+          this.state.shake = 0.0;
+        }
+        this.el.highlightClipSlider.value = this.state.highlightClipSec;
+        this.el.valHighlightClipLen.textContent = `${this.state.highlightClipSec.toFixed(1)}s`;
+        this._syncUI();
+      });
+    });
+
+    // Highlight target duration slider & quick chips
+    this.el.highlightTotalSlider.addEventListener('input', (e) => {
+      this.state.highlightTargetSec = parseInt(e.target.value, 10);
+      this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
+      document.querySelectorAll('.chip[data-hldur]').forEach((c) => {
+        c.classList.toggle('active', parseInt(c.dataset.hldur, 10) === this.state.highlightTargetSec);
+      });
+    });
+
     document.querySelectorAll('.chip[data-hldur]').forEach((chip) => {
       chip.addEventListener('click', () => {
         document.querySelectorAll('.chip[data-hldur]').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
         this.state.highlightTargetSec = parseInt(chip.dataset.hldur, 10);
+        this.el.highlightTotalSlider.value = this.state.highlightTargetSec;
         this.el.valHighlightDuration.textContent = `${this.state.highlightTargetSec}s`;
       });
+    });
+
+    this.el.highlightClipSlider.addEventListener('input', (e) => {
+      this.state.highlightClipSec = parseFloat(e.target.value);
+      this.el.valHighlightClipLen.textContent = `${this.state.highlightClipSec.toFixed(1)}s`;
+    });
+
+    this.el.toggleHookFirst.addEventListener('change', (e) => {
+      this.state.hookFirst = e.target.checked;
     });
 
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
@@ -823,17 +880,17 @@ class FlitsCutApp {
     if (!this.hasVideo) return;
     this.video.pause();
     this.el.btnAutoHighlights.disabled = true;
-    this.el.btnAutoHighlights.textContent = '⏳ Highlights analyseren...';
+    this.el.btnAutoHighlights.textContent = '⏳ CapCut AI analyse...';
     this.el.highlightStatus.style.display = 'block';
-    this.el.highlightStatus.textContent = 'Video scannen op actie en energie...';
+    this.el.highlightStatus.textContent = 'Video scannen op actie, scherpte, licht & audio...';
 
     try {
-      const targetTotal = Math.min(this.duration * 0.9, this.state.highlightTargetSec);
-      const segLen = Math.min(3.5, Math.max(2.0, targetTotal / 6));
-      const numSegs = Math.max(2, Math.round(targetTotal / segLen));
+      const targetTotal = Math.min(this.duration, this.state.highlightTargetSec);
+      const segLen = Math.min(this.duration, Math.max(0.8, this.state.highlightClipSec));
+      const numSegs = Math.max(1, Math.round(targetTotal / segLen));
 
-      // Sample 18 frames across the video on a tiny 64x36 canvas (zero OOM on iOS!)
-      const sampleCount = Math.min(20, Math.max(8, Math.floor(this.duration / 3)));
+      // Sample up to 32 distributed frames on a tiny 64x36 canvas (zero OOM on iOS!)
+      const sampleCount = Math.min(32, Math.max(numSegs + 4, Math.floor(this.duration / 2.5)));
       const scanCanvas = document.createElement('canvas');
       scanCanvas.width = 64;
       scanCanvas.height = 36;
@@ -851,32 +908,46 @@ class FlitsCutApp {
             r();
           };
           this.video.addEventListener('seeked', done);
-          setTimeout(done, 450); // Safety timeout for slow seeks
+          setTimeout(done, 450);
         });
 
         scanCtx.drawImage(this.video, 0, 0, 64, 36);
         const img = scanCtx.getImageData(0, 0, 64, 36).data;
 
-        // Score contrast + saturation + motion difference
-        let energy = 0;
+        // CapCut-style multi-feature scoring: vibrancy + sharpness + exposure + motion
+        let vibrancy = 0;
+        let sharpness = 0;
+        let lumaSum = 0;
         let motion = 0;
-        for (let p = 0; p < img.length; p += 16) {
+        let samples = 0;
+
+        for (let p = 0; p < img.length - 4; p += 16) {
           const r = img[p], g = img[p + 1], b = img[p + 2];
+          const nr = img[p + 4], ng = img[p + 5], nb = img[p + 6];
           const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
-          energy += (maxC - minC) * 0.6 + (r + g + b) * 0.12;
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          vibrancy += (maxC - minC);
+          sharpness += Math.abs(r - nr) + Math.abs(g - ng) + Math.abs(b - nb);
+          lumaSum += lum;
           if (prevData) {
             motion += Math.abs(r - prevData[p]) + Math.abs(g - prevData[p + 1]) + Math.abs(b - prevData[p + 2]);
           }
+          samples++;
         }
         prevData = new Uint8ClampedArray(img);
 
-        // Bonus if near a detected audio peak
+        // Penalize pitch-black or blown-out white frames
+        const avgLuma = lumaSum / Math.max(1, samples);
+        const exposureFactor = (avgLuma > 25 && avgLuma < 230) ? 1.0 : 0.45;
+
         let audioBonus = 0;
         for (const pk of this.detectedPeaks) {
-          if (Math.abs(pk - t) < segLen) audioBonus += 4500;
+          if (Math.abs(pk - t) < segLen) audioBonus += 5000;
         }
 
-        scores.push({ time: t, score: energy + motion * 1.4 + audioBonus });
+        const totalScore = (vibrancy * 0.5 + sharpness * 0.9 + motion * 1.5 + audioBonus) * exposureFactor;
+        scores.push({ time: t, score: totalScore });
       }
 
       // Pick top non-overlapping segments
@@ -884,15 +955,35 @@ class FlitsCutApp {
       const chosen = [];
       for (const item of scores) {
         if (chosen.length >= numSegs) break;
-        const overlaps = chosen.some((c) => Math.abs(c.start - item.time) < segLen + 0.5);
+        const overlaps = chosen.some((c) => Math.abs(c.start - item.time) < segLen * 0.95);
         if (!overlaps) {
           const start = Math.max(0, Number(item.time.toFixed(2)));
           const end = Math.min(this.duration, Number((start + segLen).toFixed(2)));
-          chosen.push({ start, end });
+          chosen.push({ start, end, score: item.score });
         }
       }
 
-      chosen.sort((a, b) => a.start - b.start);
+      if (this.state.hookFirst && chosen.length > 1) {
+        // Put the #1 strongest Hook clip first, rest chronological (CapCut Viral pattern)
+        const hook = chosen.shift();
+        chosen.sort((a, b) => a.start - b.start);
+        chosen.unshift(hook);
+      } else {
+        chosen.sort((a, b) => a.start - b.start);
+      }
+
+      // Trim the final segment slightly so total duration matches targetTotal accurately
+      let running = 0;
+      for (let i = 0; i < chosen.length; i++) {
+        const dur = chosen[i].end - chosen[i].start;
+        if (running + dur > targetTotal && i > 0) {
+          chosen[i].end = Number((chosen[i].start + Math.max(0.6, targetTotal - running)).toFixed(2));
+          chosen.length = i + 1;
+          break;
+        }
+        running += dur;
+      }
+
       this.highlightSegments = chosen;
       this.activeSegmentIndex = 0;
 
@@ -902,7 +993,7 @@ class FlitsCutApp {
       this._renderHighlights();
 
       const totalSec = chosen.reduce((acc, s) => acc + (s.end - s.start), 0);
-      this.el.highlightStatus.textContent = `✨ ${chosen.length} highlight-clipjes samengevoegd (${totalSec.toFixed(1)}s totaal)`;
+      this.el.highlightStatus.textContent = `✨ ${chosen.length} clipjes à ${segLen.toFixed(1)}s = ${totalSec.toFixed(1)}s totaal`;
       this.el.btnClearHighlights.style.display = 'inline-flex';
       this.el.btnClearHighlights.disabled = false;
 
@@ -913,7 +1004,7 @@ class FlitsCutApp {
       }
     } finally {
       this.el.btnAutoHighlights.disabled = false;
-      this.el.btnAutoHighlights.textContent = '✨ Genereer Highlight Reel';
+      this.el.btnAutoHighlights.textContent = '✨ Genereer Social Clip';
     }
   }
 
@@ -1166,7 +1257,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.5.7').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.6.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
