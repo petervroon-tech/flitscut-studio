@@ -159,7 +159,6 @@ class FlitsCutApp {
       btnAddMarker: document.getElementById('btnAddMarker'),
       btnExport: document.getElementById('btnExport'),
       btnDemo: document.getElementById('btnDemo'),
-      btnDemoEmpty: document.getElementById('btnDemoEmpty'),
       fileInput: document.getElementById('fileInput'),
       timecode: document.getElementById('timecode'),
 
@@ -367,24 +366,21 @@ class FlitsCutApp {
       }
     });
 
-    // Demo Clip
+    // Demo Clip (inside Help modal)
     const runDemo = async () => {
       this.el.btnDemo.disabled = true;
-      this.el.btnDemoEmpty.disabled = true;
       this.el.btnDemo.textContent = '⏳ Demo maken...';
       try {
         const blob = await generateDemoVideoBlob();
+        this.el.helpModal.style.display = 'none';
         await this.loadVideoBlob(blob);
-        // Auto-place beat markers & apply Flitsend preset for instant wow
         this._generateBpmMarkers(120);
       } finally {
         this.el.btnDemo.disabled = false;
-        this.el.btnDemoEmpty.disabled = false;
-        this.el.btnDemo.textContent = '🎬 Demo Clip';
+        this.el.btnDemo.textContent = '🎬 Demo Clip Laden';
       }
     };
     this.el.btnDemo.addEventListener('click', runDemo);
-    this.el.btnDemoEmpty.addEventListener('click', runDemo);
 
     // Playback controls
     this.el.btnPlayPause.addEventListener('click', () => this.togglePlay());

@@ -36,9 +36,6 @@
         <button id="btnHelp" class="btn btn-ghost btn-sm" title="Handleiding &amp; Tips">
           ❓ Help
         </button>
-        <button id="btnDemo" class="btn btn-secondary" title="Genereer een testvideo met ruis en beats">
-          🎬 Demo Clip
-        </button>
         <label class="btn btn-secondary file-btn">
           📁 Video Openen
           <input id="fileInput" type="file" accept="video/*" hidden />
@@ -77,9 +74,9 @@
           <div id="emptyState" class="empty-state">
             <div class="empty-icon">🎞️</div>
             <h2>Sleep een video hierheen of open een bestand</h2>
-            <p>Of klik op <strong>🎬 Demo Clip</strong> om direct ruisonderdrukking en flitsende effecten te testen.</p>
+            <p>Geschikt voor MP4, MOV en WebM op desktop, iPad en iPhone.</p>
             <div class="empty-actions">
-              <button id="btnDemoEmpty" class="btn btn-primary">🎬 Start met Demo Clip</button>
+              <label for="fileInput" class="btn btn-primary file-btn">📁 Video Openen</label>
             </div>
           </div>
           <div id="exportOverlay" class="export-overlay" style="display:none;">
@@ -459,6 +456,13 @@
           <h3>5. ⬇ Exporteren &amp; Sneltoetsen</h3>
           <p>Klik op <strong>⬇ Exporteren</strong> voor een kant-en-klare <code>.mp4</code> (iPhone/iPad Safari) of <code>.webm</code> (Desktop).<br/>
           Sneltoetsen: <kbd>Spatie</kbd> Afspelen/Pauze • <kbd>F</kbd> Flits-marker • <kbd>C</kbd> Voor/Na vergelijking • <kbd>←</kbd>/<kbd>→</kbd> 0.5s springen.</p>
+        </section>
+        <section>
+          <h3>6. 🎬 Testen met Demo Clip</h3>
+          <p>Wil je eerst ruisonderdrukking en flits-effecten testen zonder eigen video?</p>
+          <button id="btnDemo" class="btn btn-secondary btn-sm" style="margin-top:6px;">
+            🎬 Demo Clip Laden
+          </button>
         </section>
       </div>
     </div>
