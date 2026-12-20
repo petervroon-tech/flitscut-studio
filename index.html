@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.8.1" />
+  <link rel="stylesheet" href="styles.css?v=1.9.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.8.1</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.9.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -46,6 +46,9 @@
           📁 Video Openen
           <input id="fileInput" type="file" accept="video/*" hidden />
         </label>
+        <button id="btnAutoFullTop" class="btn btn-flash btn-sm" disabled title="Genereer volledig zelfstandig een clip in jouw @Vroonphoto-stijl">
+          🤖 Zelfstandig Clip
+        </button>
         <button id="btnExport" class="btn btn-primary" disabled>
           ⬇ Exporteren
         </button>
@@ -383,6 +386,9 @@
               <span>🔥 Sterkste Hook als 1e clip (CapCut stijl)</span>
             </label>
 
+            <button id="btnAutoFullPanel" class="btn btn-flash" disabled>
+              🤖 Genereer volledig zelfstandig in mijn stijl
+            </button>
             <button id="btnAutoHighlights" class="btn btn-primary" disabled>
               ✨ Genereer Social Clip
             </button>
@@ -498,7 +504,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.8.1 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 1.9.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -540,6 +546,28 @@
     </div>
   </div>
 
+  <!-- Publication Approval Modal -->
+  <div id="publishApprovalModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <div>
+          <h2>🤖 Zelfstandige Clip Klaar</h2>
+          <span class="subtitle">Beoordeel &amp; geef wel of geen toestemming voor publicatie</span>
+        </div>
+        <button id="btnCloseApproval" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body" style="gap:12px;">
+        <p id="approvalSummary" style="color:var(--text); font-size:13px;"></p>
+        <p class="help-text">Je kunt eerst de preview bekijken in de editor voordat je toestemming geeft voor export en publicatie.</p>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
+          <button id="btnApprovalPreview" class="btn btn-secondary">▶ Eerst Preview Bekijken</button>
+          <button id="btnApprovalPublish" class="btn btn-primary">✅ Toestemming Geven &amp; Exporteren (@Vroonphoto)</button>
+          <button id="btnApprovalReject" class="btn btn-ghost">❌ Geen Toestemming / Zelf Aanpassen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Export Filename Modal -->
   <div id="exportNameModal" class="modal-backdrop" style="display:none;">
     <div class="modal-card" style="max-width:420px;">
@@ -564,6 +592,6 @@
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.8.1"></script>
+  <script type="module" src="js/app.js?v=1.9.0"></script>
 </body>
 </html>

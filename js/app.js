@@ -1,6 +1,6 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.8.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.8.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.8.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.0';
 
 const PRESETS = {
   flitsend: {
@@ -220,6 +220,14 @@ class FlitsCutApp {
       trimOverlayRight: document.getElementById('trimOverlayRight'),
 
       btnAutoHighlights: document.getElementById('btnAutoHighlights'),
+      btnAutoFullTop: document.getElementById('btnAutoFullTop'),
+      btnAutoFullPanel: document.getElementById('btnAutoFullPanel'),
+      publishApprovalModal: document.getElementById('publishApprovalModal'),
+      approvalSummary: document.getElementById('approvalSummary'),
+      btnApprovalPreview: document.getElementById('btnApprovalPreview'),
+      btnApprovalPublish: document.getElementById('btnApprovalPublish'),
+      btnApprovalReject: document.getElementById('btnApprovalReject'),
+      btnCloseApproval: document.getElementById('btnCloseApproval'),
       btnClearHighlights: document.getElementById('btnClearHighlights'),
       highlightStatus: document.getElementById('highlightStatus'),
       valHighlightDuration: document.getElementById('valHighlightDuration'),
@@ -442,6 +450,26 @@ class FlitsCutApp {
     });
 
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
+    this.el.btnAutoFullTop.addEventListener('click', () => this.runAutonomousVroonphotoClip());
+    this.el.btnAutoFullPanel.addEventListener('click', () => this.runAutonomousVroonphotoClip());
+
+    this.el.btnApprovalPreview.addEventListener('click', () => {
+      this.el.publishApprovalModal.style.display = 'none';
+      if (this.highlightSegments.length > 0) {
+        this.activeSegmentIndex = 0;
+        this.video.currentTime = this.highlightSegments[0].start;
+      }
+      this.togglePlay();
+    });
+    this.el.btnApprovalPublish.addEventListener('click', () => {
+      this.el.publishApprovalModal.style.display = 'none';
+      this.promptExport();
+    });
+    const closeApproval = () => {
+      this.el.publishApprovalModal.style.display = 'none';
+    };
+    this.el.btnApprovalReject.addEventListener('click', closeApproval);
+    this.el.btnCloseApproval.addEventListener('click', closeApproval);
     this.el.btnClearHighlights.addEventListener('click', () => this.clearHighlights());
 
     // Sliders mapping
@@ -722,6 +750,8 @@ class FlitsCutApp {
       this.el.btnDetectBeats.disabled = false;
       this.el.btnClearMarkers.disabled = false;
       this.el.btnAutoHighlights.disabled = false;
+      this.el.btnAutoFullTop.disabled = false;
+      this.el.btnAutoFullPanel.disabled = false;
       this.el.btnClearHighlights.style.display = 'none';
       this.el.highlightStatus.style.display = 'none';
       this._renderHighlights();
@@ -995,6 +1025,58 @@ class FlitsCutApp {
     this.needsRender = true;
   }
 
+  async runAutonomousVroonphotoClip() {
+    if (!this.hasVideo) return;
+    this.el.btnAutoFullTop.disabled = true;
+    this.el.btnAutoFullPanel.disabled = true;
+    this.el.btnAutoFullTop.textContent = '⏳ Bezig...';
+    this.el.btnAutoFullPanel.textContent = '⏳ Zelfstandig monteren...';
+
+    try {
+      // 1. Apply @Vroonphoto Aftermovie settings (or saved personal style)
+      const savedRaw = localStorage.getItem('flitscut_vroonphoto_style');
+      if (savedRaw) {
+        this._loadSavedStyle(false);
+      } else {
+        this.state.highlightStyle = 'vroonphoto';
+        this.state.spatialDenoise = 0.45;
+        this.state.temporalDenoise = 0.22;
+        this.state.sharpen = 0.45;
+        this.state.flashIntensity = 0.42;
+        this.state.zoomPunch = 0.38;
+        this.state.rgbSplit = 0.08;
+        this.state.shake = 0.05;
+        this.state.contrast = 1.12;
+        this.state.saturation = 1.15;
+        this.state.bloom = 0.22;
+        this.state.audioDenoiseEnabled = true;
+        this.state.rhythmicCuts = true;
+        this.state.hookFirst = true;
+        this.state.showProgressBar = true;
+        // Auto-pick optimal social duration (30s for <=90s source, 45s for longer)
+        this.state.highlightTargetSec = this.duration > 90 ? 45 : Math.min(30, Math.max(10, Math.round(this.duration * 0.6)));
+        this.state.highlightClipSec = 2.2;
+        this._syncUI();
+        this._updateAudioParams();
+      }
+
+      // 2. Run AI scan focused on people, colors & emotion
+      await this.generateAutoHighlights();
+
+      // 3. Show Publication Approval Modal
+      const totalSec = this.highlightSegments.reduce((acc, s) => acc + (s.end - s.start), 0);
+      const fmt = this.state.aspectMode === 'original' ? 'Origineel' : this.state.aspectMode;
+      this.el.approvalSummary.innerHTML =
+        `Er is zelfstandig een clip samengesteld van <strong>${totalSec.toFixed(1)}s</strong> (${this.highlightSegments.length} scènes op basis van mensen, kleuren &amp; emotie) in formaat <strong>${fmt}</strong>, met frisse ruisonderdrukking en vloeiende overgangen.<br><br>Geef je toestemming om deze clip te exporteren als <strong>@Vroonphoto</strong> voor publicatie?`;
+      this.el.publishApprovalModal.style.display = 'flex';
+    } finally {
+      this.el.btnAutoFullTop.disabled = false;
+      this.el.btnAutoFullPanel.disabled = false;
+      this.el.btnAutoFullTop.textContent = '🤖 Zelfstandig Clip';
+      this.el.btnAutoFullPanel.textContent = '🤖 Genereer volledig zelfstandig in mijn stijl';
+    }
+  }
+
   async generateAutoHighlights() {
     if (!this.hasVideo) return;
     this.video.pause();
@@ -1152,6 +1234,8 @@ class FlitsCutApp {
       }
     } finally {
       this.el.btnAutoHighlights.disabled = false;
+      this.el.btnAutoFullTop.disabled = false;
+      this.el.btnAutoFullPanel.disabled = false;
       this.el.btnAutoHighlights.textContent = '✨ Genereer Social Clip';
     }
   }
@@ -1503,7 +1587,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.8.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=1.9.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
