@@ -22,9 +22,9 @@ const PRESETS = {
     audioCompression: 0.55
   },
   ruisvrij: {
-    spatialDenoise: 0.65,
-    temporalDenoise: 0.45,
-    sharpen: 0.38,
+    spatialDenoise: 0.78,
+    temporalDenoise: 0.42,
+    sharpen: 0.48,
     flashIntensity: 0.0,
     zoomPunch: 0.0,
     rgbSplit: 0.0,

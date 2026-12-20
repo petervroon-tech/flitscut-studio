@@ -60,31 +60,47 @@ vec2 hash2(float n) {
   return fract(sin(vec2(n, n + 1.2345)) * vec2(43758.5453, 22578.1459)) * 2.0 - 1.0;
 }
 
-vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength) {
+vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMean) {
   vec3 center = texture(tex, uv).rgb;
+  outSoftMean = center;
   if (strength <= 0.01) return center;
 
-  float sigmaS = 1.2 + strength * 2.2;
-  float sigmaR = 0.05 + strength * 0.22;
+  float centerLuma = luma(center);
+  float sigmaS = 1.1 + strength * 1.8;
+  float sigmaL = 0.035 + strength * 0.095; // Tight luma edge preservation (prevents woolly look)
+  float sigmaC = 0.07 + strength * 0.18;   // Stronger chroma noise suppression
   float invTwoSigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS);
-  float invTwoSigmaR2 = 1.0 / (2.0 * sigmaR * sigmaR);
+  float invTwoSigmaL2 = 1.0 / (2.0 * sigmaL * sigmaL);
+  float invTwoSigmaC2 = 1.0 / (2.0 * sigmaC * sigmaC);
 
   vec3 sum = vec3(0.0);
   float weightSum = 0.0;
+  vec3 softSum = vec3(0.0);
+  float softWeightSum = 0.0;
+
+  float stepScale = 0.85 + strength * 0.45;
 
   for (int x = -2; x <= 2; x++) {
     for (int y = -2; y <= 2; y++) {
-      vec2 offset = vec2(float(x), float(y)) * u_texelSize * (1.0 + strength * 0.7);
+      vec2 offset = vec2(float(x), float(y)) * u_texelSize * stepScale;
       vec3 sampleCol = texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb;
       float dist2 = float(x * x + y * y);
-      vec3 diff = sampleCol - center;
-      float colorDist2 = dot(diff, diff);
 
-      float w = exp(-dist2 * invTwoSigmaS2 - colorDist2 * invTwoSigmaR2);
+      float sLuma = luma(sampleCol);
+      float dL = sLuma - centerLuma;
+      vec3 dC = (sampleCol - vec3(sLuma)) - (center - vec3(centerLuma));
+      float chromaDist2 = dot(dC, dC);
+
+      float w = exp(-dist2 * invTwoSigmaS2 - (dL * dL) * invTwoSigmaL2 - chromaDist2 * invTwoSigmaC2);
       sum += sampleCol * w;
       weightSum += w;
+
+      float sw = exp(-dist2 * 0.18);
+      softSum += sampleCol * sw;
+      softWeightSum += sw;
     }
   }
+  outSoftMean = softSum / max(softWeightSum, 0.0001);
   return sum / max(weightSum, 0.0001);
 }
 
@@ -106,8 +122,9 @@ void main() {
   }
   uv = clamp(uv, 0.001, 0.999);
 
-  // 2. Spatial Bilateral Denoise
-  vec3 col = sampleBilateral(u_videoTex, uv, u_spatialDenoise);
+  // 2. Spatial Luma/Chroma Bilateral Denoise
+  vec3 softMean = vec3(0.0);
+  vec3 col = sampleBilateral(u_videoTex, uv, u_spatialDenoise, softMean);
 
   // 3. RGB Split / Chromatic Aberration (on flash impulse)
   float splitAmount = u_impulse * u_rgbSplit * 0.018;
@@ -118,15 +135,13 @@ void main() {
     col = mix(col, vec3(r, col.g, b), clamp(u_impulse * 1.2, 0.0, 1.0));
   }
 
-  // 4. Sharpen (unsharp mask)
-  if (u_sharpen > 0.01) {
-    vec3 blur = (
-      texture(u_videoTex, clamp(uv + vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
-      texture(u_videoTex, clamp(uv - vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
-      texture(u_videoTex, clamp(uv + vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb +
-      texture(u_videoTex, clamp(uv - vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb
-    ) * 0.25;
-    col = clamp(col + (col - blur) * (u_sharpen * 1.4), 0.0, 1.0);
+  // 4. Anti-woolly Edge-Aware Clarity & Sharpen (uses denoised detail, never re-adds noise)
+  if (u_sharpen > 0.01 || u_spatialDenoise > 0.05) {
+    vec3 detail = col - softMean;
+    // Gate out flat-area micro-noise, boost real edges & textures cleanly
+    float edgeMask = smoothstep(0.012, 0.075, length(detail));
+    float clarityAmt = (u_spatialDenoise * 0.35) + (u_sharpen * 1.25);
+    col = clamp(col + detail * edgeMask * clarityAmt, 0.0, 1.0);
   }
 
   // 5. Temporal Denoise (blend with previous frame if motion isn't huge)
