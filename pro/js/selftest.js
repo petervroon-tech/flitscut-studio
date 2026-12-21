@@ -167,6 +167,97 @@
       ok(true, 'pijltjes zonder fout');
       VC.Timeline._render(); await VC.wait(300);
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
+    } else if (mode === 'tools') {
+      const drawFile = async (name, w, h, fn) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; fn(cv.getContext('2d'), w, h); const b = await new Promise((r) => cv.toBlob(r, 'image/png')); return new File([b], name, { type: 'image/png' }); };
+      const px = (x, y) => { const gl = E.gl.gl, b = new Uint8Array(4); gl.readPixels(Math.round(x), Math.round(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return Array.from(b.slice(0, 3)); };
+      const near = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= (tol || 40));
+      const render = async (t) => { E.seek(t); await VC.wait(350); E._render(E.time); };
+
+      // --- 1. keyframes (model) ---
+      const A = P.addAsset({ kind: 'video', name: 'fake', duration: 10, width: 1280, height: 720, url: 'x', thumbs: [], hasAudio: true });
+      const k1 = P.appendClip(VC.clipFromAsset(A)); k1.duration = 4;
+      P.setProps([k1.id], (c) => { VC.setKeyAt(c, 'opacity', 0, 100); VC.setKeyAt(c, 'opacity', 2, 0); });
+      ok(Math.abs(VC.evalKey(k1, 'opacity', 1) - 50) < 0.5, 'keyframe-interpolatie midden = 50');
+      ok(Math.abs(E.layersAt(1)[0].alpha - 0.5) < 0.02, 'engine gebruikt keyframes (alpha 0.5)');
+      P.split(1, [k1.id]);
+      const kR = P.clip(P.storyline[1]);
+      ok(kR.keys.opacity && Math.abs(kR.keys.opacity[0].v - 50) < 0.5 && kR.keys.opacity[0].t === 0, 'split verdeelt keyframes (rechts start op 50)');
+      P.undo();
+      // --- 2. freeze frame ---
+      const total0 = P.duration();
+      const f = P.freezeAt(k1.id, 2, 3);
+      ok(f && f.freeze && P.storyline.length === 3, 'freeze: 3 clips');
+      ok(Math.abs(P.duration() - (total0 + 3)) < 1e-6, 'freeze: duur +3s');
+      ok(Math.abs(f.srcIn - 2) < 1e-6, 'freeze: srcIn = beeld op afspeelkop');
+      P.undo();
+      // --- 3. slip ---
+      const K = () => P.clip(k1.id);
+      K().srcIn = 2; const ap = P._slip(k1.id, 1.5); ok(Math.abs(K().srcIn - 3.5) < 1e-6 && Math.abs(ap - 1.5) < 1e-6, 'slip +1.5s');
+      P._slip(k1.id, 100); ok(K().srcIn <= 10 - K().duration + 1e-6, 'slip begrensd door bron (' + K().srcIn + ')');
+      K().srcIn = 0;
+      // --- 4. stiltes + beats ---
+      const pk = new Float32Array(300);
+      for (let i = 0; i < 300; i++) { const t = i / 30; pk[i] = (t < 2 || t > 5) ? 0.8 : 0.02; }
+      A.peaks = pk;
+      K().duration = 10; P.changed();
+      const rg = VC.silenceRanges(K(), A, -32, 0.5, 0.1);
+      log('stilte-bereiken', JSON.stringify(rg.map((r) => r.map((x) => +x.toFixed(2)))));
+      ok(rg.length === 1 && Math.abs(rg[0][0] - 2.1) < 0.2 && Math.abs(rg[0][1] - 4.9) < 0.2, 'stilte 2-5s gevonden');
+      const before = P.duration(); const n = P.removeRanges(k1.id, rg);
+      ok(n === 1 && Math.abs(P.duration() - (before - (rg[0][1] - rg[0][0]))) < 1e-6, 'stilte verwijderd + ripple (' + P.duration().toFixed(2) + ')');
+      P.undo();
+      const pk2 = new Float32Array(300); for (let i = 0; i < 300; i++) pk2[i] = (i % 15 === 0) ? 0.9 : 0.05;
+      A.peaks = pk2; const bt = VC.beatTimes(K(), A);
+      ok(bt.length >= 15 && bt.length <= 22, 'beats gedetecteerd: ' + bt.length);
+      P.reset(true);
+      // --- 5. chroma key, flip, anim, autoColor, duplicate (met echte beelden) ---
+      const green = await drawFile('green.png', 1280, 720, (g, w, h) => { g.fillStyle = '#00ff00'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff0000'; g.fillRect(w * 0.3, h * 0.3, w * 0.4, h * 0.4); });
+      const split = await drawFile('split.png', 1280, 720, (g, w, h) => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, w / 2, h); g.fillStyle = '#0000ff'; g.fillRect(w / 2, 0, w / 2, h); });
+      const dark = await drawFile('dark.png', 640, 360, (g, w, h) => { g.fillStyle = '#1c2030'; g.fillRect(0, 0, w, h); g.fillStyle = '#303848'; g.fillRect(w * 0.2, h * 0.2, w * 0.3, h * 0.3); });
+      await C.importFiles([green, split, dark]);
+      const ids = Object.keys(P.assets).filter((i) => P.assets[i].kind === 'image');
+      const idOf = (nm) => ids.find((i) => P.assets[i].name === nm);
+      C.addGenerator({ name: 'Blauw', type: 'solid', c1: '#0000ff', c2: '#0000ff' });
+      const gen = P.clips[0]; gen.duration = 4; P.changed();
+      C.selectAsset(idOf('green')); C.connect();
+      const gc = P.clips.find((c) => c.kind === 'image'); gc.start = 0; P.changed();
+      VC.setSel([gc.id]); C.applyEffect('chroma');
+      ok(gc.effects.some((e) => e.type === 'chroma'), 'chroma-effect toegevoegd');
+      await render(1);
+      const W = E.canvas.width, H = E.canvas.height;
+      const pc = px(W * 0.5, H * 0.5), pg = px(W * 0.1, H * 0.9);
+      log('chroma pixels midden/hoek', JSON.stringify(pc), JSON.stringify(pg));
+      ok(near(pc, [255, 0, 0], 60), 'chroma: rood vierkant blijft zichtbaar');
+      ok(near(pg, [0, 0, 255], 60), 'chroma: groene achtergrond is wegmgesleuteld (blauw eronder)');
+      // flip
+      P.setProps([gc.id], (c) => { c.effects = []; });
+      const sp = P.clip(gc.id); sp.assetId = idOf('split'); sp.name = 'split'; P.changed();
+      await render(1);
+      const l0 = px(W * 0.25, H * 0.5); ok(near(l0, [255, 0, 0], 40), 'zonder spiegel: links rood');
+      P.setProps([gc.id], (c) => { c.flipH = true; });
+      await render(1);
+      const l1 = px(W * 0.25, H * 0.5); log('flip pixels voor/na', JSON.stringify(l0), JSON.stringify(l1), 'flipH=', P.clip(gc.id).flipH, 'layerFlip=', JSON.stringify(E.layersAt(1).map((l) => l.clip ? l.flipX : null))); ok(near(l1, [0, 0, 255], 40), 'horizontaal gespiegeld: links blauw');
+      // titel-animatie
+      C.addTitle(VC.TITLE_PRESETS[1], 0, 2);
+      const tt = P.clips.find((c) => c.kind === 'title');
+      const La = E.layersAt(tt.start + 0.05).find((l) => l.clip && l.clip.id === tt.id);
+      const Lb = E.layersAt(tt.start + 1.5).find((l) => l.clip && l.clip.id === tt.id);
+      ok(La && Lb && La.scaleMul < Lb.scaleMul, 'titel-animatie pop: begint kleiner (' + (La && La.scaleMul.toFixed(2)) + ' < ' + (Lb && Lb.scaleMul.toFixed(2)) + ')');
+      // auto kleurbalans
+      P.setProps([gc.id], (c) => { c.flipH = false; c.assetId = idOf('dark'); c.name = 'dark'; });
+      VC.setSel([gc.id]); C.autoColor();
+      log('auto kleur', JSON.stringify(P.clip(gc.id).color.exp), P.clip(gc.id).color.contrast);
+      ok(P.clip(gc.id).color.exp[0] > 10, 'automatische kleurbalans verhoogt belichting op donker beeld');
+      // dupliceren
+      const n0 = P.clips.length; VC.setSel([gc.id]); C.duplicate(); ok(P.clips.length === n0 + 1, 'dupliceren voegt clip toe');
+      // inspector keyframe-knoppen
+      VC.setSel([gc.id]); VC.state.inspTab = 'video'; VC.Inspector.render();
+      ok(document.querySelectorAll('#inspectorBody .kf').length >= 5, 'inspector heeft keyframe-knoppen (' + document.querySelectorAll('#inspectorBody .kf').length + ')');
+      document.querySelector('#inspectorBody .kf').click();
+      ok(P.clip(gc.id).keys && Object.keys(P.clip(gc.id).keys).length === 1, 'klik op ◇ plaatst keyframe');
+      VC.Timeline._render();
+      ok(document.querySelectorAll('.kfdot').length >= 1, 'keyframe-stip op de tijdlijn');
+      log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
       const fa = await makeVideo('#d02020', 'A', 2.2), fb = await makeVideo('#2040d0', 'B', 2.2);

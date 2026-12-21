@@ -10,10 +10,13 @@ uniform vec2 u_quad;
 uniform vec2 u_off;
 uniform float u_rot;
 uniform float u_scale;
+uniform vec2 u_flip;
 out vec2 v_uv;
 out vec2 v_scr;
 void main(){
   v_uv = a_pos*0.5+0.5;
+  if (u_flip.x < 0.0) v_uv.x = 1.0 - v_uv.x;
+  if (u_flip.y < 0.0) v_uv.y = 1.0 - v_uv.y;
   vec2 p = a_pos*0.5*u_quad*u_scale;
   float c = cos(u_rot), s = sin(u_rot);
   p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + u_off;
@@ -39,6 +42,8 @@ uniform float u_temp, u_tint, u_contrast;
 uniform vec4 u_exp, u_sat, u_hue, u_amt;
 uniform float u_blur, u_sharpen, u_denoise, u_vignette, u_grain, u_bw, u_sepia, u_glow, u_pixel, u_rgb;
 uniform vec2 u_wipe;
+uniform float u_key;
+uniform vec3 u_keyc;
 
 float luma(vec3 c){ return dot(c, vec3(0.2126,0.7152,0.0722)); }
 vec3 tap(vec2 uv){ return texture(u_tex, clamp(uv,0.0005,0.9995)).rgb; }
@@ -60,6 +65,18 @@ void main(){
   vec4 t = texture(u_tex, clamp(uv,0.0005,0.9995));
   float a = t.a;
   vec3 col = a > 0.001 ? t.rgb/a : t.rgb;
+
+  if (u_key > 0.001) {
+    vec3 kc = u_keyc;
+    vec2 cc = vec2(-0.169*col.r - 0.331*col.g + 0.5*col.b, 0.5*col.r - 0.419*col.g - 0.081*col.b);
+    vec2 kk = vec2(-0.169*kc.r - 0.331*kc.g + 0.5*kc.b, 0.5*kc.r - 0.419*kc.g - 0.081*kc.b);
+    float d = distance(cc, kk);
+    float tol = u_key*0.40;
+    float ka = smoothstep(tol, tol + 0.09, d);
+    float spill = 1.0 - smoothstep(tol, tol + 0.35, d);
+    col = mix(col, vec3(luma(col)), spill*0.6);
+    a *= ka;
+  }
 
   if (u_rgb > 0.001) {
     float s = u_rgb*0.012;
@@ -215,6 +232,7 @@ void main(){
       gl.uniform2f(u.u_off, L.posX || 0, L.posY || 0);
       gl.uniform1f(u.u_rot, -(L.rot || 0) * Math.PI / 180);
       gl.uniform1f(u.u_scale, L.scale == null ? 1 : L.scale);
+      gl.uniform2f(u.u_flip, L.flipX || 1, L.flipY || 1);
     }
 
     drawSolid(rgba) {
@@ -266,6 +284,9 @@ void main(){
       gl.uniform1f(u.u_glow, f.glow || 0);
       gl.uniform1f(u.u_pixel, f.pixel || 0);
       gl.uniform1f(u.u_rgb, f.rgb || 0);
+      gl.uniform1f(u.u_key, f.key || 0);
+      const kc = f.keyColor || [0, 1, 0];
+      gl.uniform3f(u.u_keyc, kc[0], kc[1], kc[2]);
       if (L.wipe) gl.uniform2f(u.u_wipe, L.wipe[0], L.wipe[1]); else gl.uniform2f(u.u_wipe, 0, -1);
       this._geom(L, qw, qh);
       gl.drawArrays(gl.TRIANGLES, 0, 6);

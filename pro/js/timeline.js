@@ -211,6 +211,12 @@
         d.append(el('div', { class: 'fh in', 'data-which': 'in', style: { left: clamp(fin * pps - 5, 2, w - 20) + 'px' } }));
         d.append(el('div', { class: 'fh out', 'data-which': 'out', style: { left: clamp(w - fout * pps - 5, 10, w - 14) + 'px' } }));
       }
+      if (c.keys) {
+        const ts = new Set();
+        for (const p in c.keys) c.keys[p].forEach((k) => ts.add(+k.t.toFixed(3)));
+        ts.forEach((kt) => d.append(el('div', { class: 'kfdot', style: { left: kt * pps + 'px' } })));
+      }
+      if (c.freeze) d.append(el('div', { style: { position: 'absolute', right: '4px', top: '16px', fontSize: '10px', zIndex: 5, color: '#fff' }, text: '❄' }));
       d.append(el('div', { class: 'edge l' }), el('div', { class: 'edge r' }));
       return d;
     },
@@ -407,6 +413,23 @@
       e.preventDefault(); e.stopPropagation();
     },
 
+    /* ---------- slip: verschuif de bronbeelden binnen de clip ---------- */
+    startSlip(e, id) {
+      const P = VC.project, x0 = e.clientX;
+      let applied = 0, started = false;
+      this._drag = { type: 'slip' };
+      VC.toast('Slip: sleep om andere beelden in dezelfde clip te kiezen', 1800);
+      const mv = (ev) => {
+        if (!started) { if (Math.abs(ev.clientX - x0) < 3) return; started = true; P.snapshot(); }
+        const want = -(ev.clientX - x0) / S.pps;
+        applied += P._slip(id, want - applied);
+        P.changed();
+      };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); this._drag = null; VC.engine.dirty = true; };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+      e.preventDefault();
+    },
+
     /* ---------- clip verplaatsen / herordenen ---------- */
     startClipDrag(e, id, ce) {
       const P = VC.project, c = P.clip(id);
@@ -415,7 +438,7 @@
       if (additive) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); S.selTrans = null; S.focus = 'timeline'; VC.bus.emit('selection'); }
       else if (!S.sel.has(id)) VC.setSel([id]);
       else if (S.focus !== 'timeline') VC.setSel(Array.from(S.sel));
-      // klik zonder slepen: zet speelkop? (FCP: nee) — wel previewen op die plek bij tikken
+      if (S.tool === 'trim' && (c.kind === 'video' || c.kind === 'audio') && !c.freeze && !additive) { this.startSlip(e, id); return; }
       const sx = e.clientX, sy = e.clientY;
       const origStart = c.start, origLane = c.lane;
       let moved = false, snapped = false;

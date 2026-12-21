@@ -201,21 +201,37 @@
 
   /* ---------- generieke slider-rij voor inspector ---------- */
   VC.sliderRow = function (label, opts) {
-    // opts: {get, set(v), min, max, step, def, unit, cls}
+    // opts: {get, set(v), min, max, step, def, cls, kf:{state(),toggle(),reset()}}
     const cur = opts.get();
     const rng = el('input', { type: 'range', min: opts.min, max: opts.max, step: opts.step || 1, value: cur, class: opts.cls || '' });
     const num = el('input', { type: 'number', min: opts.min, max: opts.max, step: opts.step || 1, value: +(+cur).toFixed(2) });
     const rs = el('span', { class: 'rs', title: 'Herstel', text: '↺' });
+    let kfBtn = null;
+    const refreshKf = () => {
+      if (!kfBtn) return;
+      const s = opts.kf.state();
+      kfBtn.textContent = s === 2 ? '◆' : '◇';
+      kfBtn.className = 'kf' + (s === 2 ? ' on' : (s === 1 ? ' anim' : ''));
+    };
+    if (opts.kf) {
+      kfBtn = el('button', { class: 'kf', title: 'Keyframe op de afspeelkop plaatsen/verwijderen' });
+      kfBtn.addEventListener('click', () => { opts.kf.toggle(); refreshKf(); });
+      refreshKf();
+    }
     const apply = (v, fromNum) => {
       v = parseFloat(v);
       if (isNaN(v)) return;
       v = VC.clamp(v, opts.min, opts.max);
       opts.set(v);
       if (fromNum) rng.value = v; else num.value = +v.toFixed(2);
+      refreshKf();
     };
     rng.addEventListener('input', () => apply(rng.value, false));
     num.addEventListener('change', () => apply(num.value, true));
-    rs.addEventListener('click', () => { apply(opts.def, true); rng.value = opts.def; num.value = opts.def; });
-    return el('div', { class: 'row' }, el('span', { class: 'lb', text: label }), rng, num, rs);
+    rs.addEventListener('click', () => {
+      if (opts.kf && opts.kf.reset) opts.kf.reset(); else apply(opts.def, true);
+      rng.value = opts.def; num.value = opts.def; refreshKf();
+    });
+    return el('div', { class: 'row' }, el('span', { class: 'lb' }, kfBtn, label), rng, num, rs);
   };
 })();

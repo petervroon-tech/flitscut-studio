@@ -19,6 +19,7 @@
       VC.$('#tGoStart').addEventListener('click', () => VC.cmd.goStart());
       VC.$('#tGoEnd').addEventListener('click', () => VC.cmd.goEnd());
       VC.$('#tLoop').addEventListener('click', () => VC.cmd.toggleLoop());
+      VC.$('#tSnap').addEventListener('click', () => VC.cmd.snapshotPhoto());
       if (window.ResizeObserver) new ResizeObserver(() => this.fit()).observe(this.stage);
       VC.bus.on('layout', () => this.fit());
       VC.bus.on('transport', () => this.updateTransport());

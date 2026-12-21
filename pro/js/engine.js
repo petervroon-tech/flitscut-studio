@@ -136,11 +136,30 @@
     _isVisual(c) { return c.kind === 'video' || c.kind === 'image' || c.kind === 'title' || c.kind === 'generator'; }
 
     _newLayer(c, t) {
-      const L = { clip: c, alpha: c.opacity / 100, offX: c.posX, offY: c.posY, scaleMul: c.scale / 100, rot: c.rotation, wipe: null };
+      const P = this.project;
+      const lt0 = t - c.start;
+      const ev = (p, base) => { const v = VC.evalKey(c, p, lt0); return v == null ? base : v; };
+      const L = {
+        clip: c, alpha: ev('opacity', c.opacity) / 100, offX: ev('posX', c.posX), offY: ev('posY', c.posY),
+        scaleMul: ev('scale', c.scale) / 100, rot: ev('rotation', c.rotation), wipe: null,
+        flipX: c.flipH ? -1 : 1, flipY: c.flipV ? -1 : 1
+      };
       if (c.kenBurns) L.scaleMul *= 1 + (c.kenBurns / 100) * clamp((t - c.start) / c.duration, 0, 1);
       const lt = t - c.start, rt = c.start + c.duration - t;
       if (c.vFadeIn > 0 && lt < c.vFadeIn) L.alpha *= clamp(lt / c.vFadeIn, 0, 1);
       if (c.vFadeOut > 0 && rt < c.vFadeOut) L.alpha *= clamp(rt / c.vFadeOut, 0, 1);
+      const an = c.kind === 'title' && c.title && c.title.anim;
+      if (an && an !== 'none') {
+        let p = 1;
+        if (lt < 0.5) p = lt / 0.5; else if (rt < 0.35) p = rt / 0.35;
+        p = clamp(p, 0, 1);
+        const e = VC.ease(p), c1 = 1.70158, c3 = c1 + 1;
+        const back = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+        if (an === 'pop') { L.scaleMul *= 0.55 + 0.45 * back; L.alpha *= Math.min(1, p * 2.2); }
+        else if (an === 'slideup') { L.offY -= (1 - e) * P.height * 0.12; L.alpha *= e; }
+        else if (an === 'zoom') { L.scaleMul *= 1 + (1 - e) * 0.8; L.alpha *= p; }
+        else if (an === 'slideleft') { L.offX -= (1 - e) * P.width * 0.25; L.alpha *= e; }
+      }
       return L;
     }
 
@@ -221,9 +240,9 @@
         const active = t >= ext[0] && t < ext[1];
         const tt = active ? t : Math.max(t, c.start);
         const target = VC.srcTime(c, tt, a);
-        const raw = c.srcIn + (tt - c.start) * c.speed;
+        const raw = c.freeze ? c.srcIn : c.srcIn + (tt - c.start) * c.speed;
         const dur = a.duration || el.duration || 1e9;
-        const wantPlay = this.playing && !this.reverse && active && raw >= 0 && raw < dur - 0.05;
+        const wantPlay = this.playing && !this.reverse && active && !c.freeze && raw >= 0 && raw < dur - 0.05;
         const pr = clamp(c.speed * this.rate, 0.25, 4);
         if (wantPlay) {
           if (Math.abs(el.playbackRate - pr) > 0.01) el.playbackRate = pr;
@@ -273,6 +292,20 @@
       }
     }
 
+    /** Kleine bemonstering van een clip (voor automatische kleurbalans). */
+    sampleClip(c) {
+      const a = this.project.assets[c.assetId];
+      let src = null;
+      if (c.kind === 'image' && a) src = a.img;
+      else if (c.kind === 'video') { const s = this.slotFor(c.id); if (s && s.el.readyState >= 2) src = s.el; }
+      if (!src) return null;
+      const cv = this._sc || (this._sc = document.createElement('canvas'));
+      cv.width = 48; cv.height = 27;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(src, 0, 0, 48, 27);
+      return g.getImageData(0, 0, 48, 27).data;
+    }
+
     /* ---------- textures ---------- */
     _texFor(L) {
       const c = L.clip, gl = this.gl, P = this.project;
@@ -314,7 +347,7 @@
         const c = L.clip;
         gl.drawLayer({
           tex: tx.tex, srcW: tx.w, srcH: tx.h, full: tx.full, opacity: L.alpha,
-          posX: L.offX, posY: L.offY, scale: L.scaleMul, rot: L.rot, conform: c.conform,
+          posX: L.offX, posY: L.offY, scale: L.scaleMul, rot: L.rot, conform: c.conform, flipX: L.flipX, flipY: L.flipY,
           crop: [c.cropL / 100, c.cropR / 100, c.cropT / 100, c.cropB / 100],
           color: c.color, fx: VC.effectUniforms(c.effects), time: t, wipe: L.wipe
         });

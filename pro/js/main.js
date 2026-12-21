@@ -56,6 +56,7 @@
     eng.onFrame = (vt) => {
       VC.Viewer.frame(vt);
       VC.Timeline.updatePlayhead();
+      VC.Inspector.tick();
     };
     const meter = VC.$('#meter i');
     (function loop() {

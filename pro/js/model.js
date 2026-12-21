@@ -30,7 +30,8 @@
     { type: 'sepia', name: 'Sepia', icon: '▤', def: 80 },
     { type: 'glow', name: 'Gloed', icon: '✺', def: 40 },
     { type: 'pixel', name: 'Mozaïek', icon: '▦', def: 30 },
-    { type: 'rgb', name: 'RGB Split', icon: '≋', def: 35 }
+    { type: 'rgb', name: 'RGB Split', icon: '≋', def: 35 },
+    { type: 'chroma', name: 'Greenscreen (Chroma Key)', icon: '▣', def: 40 }
   ];
 
   VC.LOOKS = [
@@ -46,12 +47,12 @@
 
   VC.TITLE_PRESETS = [
     { id: 'basic', name: 'Basic Title', style: 'basic', text: 'Titel', text2: '', size: 9, color: '#ffffff', posX: 0, posY: 0 },
-    { id: 'bold', name: 'Bold Impact', style: 'bold', text: 'KIJK MEE', text2: '', size: 12, color: '#facc15', posX: 0, posY: 22 },
-    { id: 'lower', name: 'Lower Third', style: 'lower', text: 'Naam Persoon', text2: 'Functie of locatie', size: 6, color: '#ffffff', posX: 0, posY: -32 },
-    { id: 'neon', name: 'Neon Pill', style: 'neon', text: 'NEON', text2: '', size: 9, color: '#ffffff', posX: 0, posY: 0 },
-    { id: 'outline', name: 'Outline', style: 'outline', text: 'OUTLINE', text2: '', size: 14, color: '#ffffff', posX: 0, posY: 0 },
+    { id: 'bold', name: 'Bold Impact', style: 'bold', anim: 'pop', text: 'KIJK MEE', text2: '', size: 12, color: '#facc15', posX: 0, posY: 22 },
+    { id: 'lower', name: 'Lower Third', style: 'lower', anim: 'slideup', text: 'Naam Persoon', text2: 'Functie of locatie', size: 6, color: '#ffffff', posX: 0, posY: -32 },
+    { id: 'neon', name: 'Neon Pill', style: 'neon', anim: 'zoom', text: 'NEON', text2: '', size: 9, color: '#ffffff', posX: 0, posY: 0 },
+    { id: 'outline', name: 'Outline', style: 'outline', anim: 'zoom', text: 'OUTLINE', text2: '', size: 14, color: '#ffffff', posX: 0, posY: 0 },
     { id: 'cinema', name: 'Ondertitel', style: 'cinema', text: 'Ondertitel hier', text2: '', size: 5, color: '#ffffff', posX: 0, posY: -38 },
-    { id: 'credit', name: '@Vroonphoto Credit', style: 'credit', text: '@Vroonphoto', text2: 'Peter Vroon', size: 5, color: '#ffffff', posX: 30, posY: -38 }
+    { id: 'credit', name: '@Vroonphoto Credit', style: 'credit', anim: 'slideleft', text: '@Vroonphoto', text2: 'Peter Vroon', size: 5, color: '#ffffff', posX: 30, posY: -38 }
   ];
 
   VC.GENERATOR_PRESETS = [
@@ -73,6 +74,7 @@
       vFadeIn: 0, vFadeOut: 0,
       color: VC.defaultColor(), effects: [],
       volume: 0, pan: 0, fadeIn: 0, fadeOut: 0, noiseRemoval: 0, audioMuted: false,
+      flipH: false, flipV: false, freeze: false, keys: {},
       title: null, gen: null
     }, o);
   };
@@ -89,15 +91,101 @@
     });
   };
 
+  const hexRGB = (h) => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h || '#00ff00') || [0, '00', 'ff', '00'];
+    return [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255];
+  };
   VC.effectUniforms = function (effects) {
-    const u = { blur: 0, sharpen: 0, denoise: 0, vignette: 0, grain: 0, bw: 0, sepia: 0, glow: 0, pixel: 0, rgb: 0 };
-    (effects || []).forEach((e) => { if (e.enabled !== false && e.type in u) u[e.type] = clamp(e.amount / 100, 0, 1); });
+    const u = { blur: 0, sharpen: 0, denoise: 0, vignette: 0, grain: 0, bw: 0, sepia: 0, glow: 0, pixel: 0, rgb: 0, key: 0, keyColor: [0, 1, 0] };
+    (effects || []).forEach((e) => {
+      if (e.enabled === false) return;
+      if (e.type === 'chroma') { u.key = clamp(e.amount / 100, 0, 1); u.keyColor = hexRGB(e.color); }
+      else if (e.type in u && e.type !== 'key' && e.type !== 'keyColor') u[e.type] = clamp(e.amount / 100, 0, 1);
+    });
     return u;
+  };
+
+  /* ---------- keyframes ---------- */
+  VC.evalKey = function (c, prop, lt) {
+    const k = c.keys && c.keys[prop];
+    if (!k || !k.length) return null;
+    if (lt <= k[0].t) return k[0].v;
+    const n = k.length;
+    if (lt >= k[n - 1].t) return k[n - 1].v;
+    for (let i = 0; i < n - 1; i++) {
+      if (lt < k[i + 1].t) {
+        const p = (lt - k[i].t) / (k[i + 1].t - k[i].t);
+        return k[i].v + (k[i + 1].v - k[i].v) * (p * p * (3 - 2 * p));
+      }
+    }
+    return k[n - 1].v;
+  };
+  VC.keyAt = (c, prop, lt) => !!(c.keys && c.keys[prop] && c.keys[prop].some((k) => Math.abs(k.t - lt) < 0.02));
+  VC.setKeyAt = (c, prop, lt, v) => {
+    c.keys = c.keys || {};
+    const a = c.keys[prop] = c.keys[prop] || [];
+    const ex = a.find((k) => Math.abs(k.t - lt) < 0.02);
+    if (ex) ex.v = v; else { a.push({ t: lt, v }); a.sort((x, y) => x.t - y.t); }
+  };
+  VC.removeKeyAt = (c, prop, lt) => {
+    const a = c.keys && c.keys[prop];
+    if (!a) return false;
+    const i = a.findIndex((k) => Math.abs(k.t - lt) < 0.02);
+    if (i < 0) return false;
+    a.splice(i, 1);
+    if (!a.length) delete c.keys[prop];
+    return true;
+  };
+
+  /* ---------- audio-analyse (golfvorm = peaks) ---------- */
+  VC.silenceRanges = function (c, a, thrDb, minSil, pad) {
+    const pk = a && a.peaks;
+    if (!pk) return [];
+    const N = pk.length, dur = a.duration;
+    const thr = Math.pow(Math.pow(10, thrDb / 20), 0.7);
+    const s0 = c.srcIn, s1 = c.srcIn + c.duration * c.speed;
+    const i0 = Math.max(0, Math.floor(s0 / dur * N)), i1 = Math.min(N, Math.ceil(s1 / dur * N));
+    const out = [];
+    let run = -1;
+    for (let i = i0; i <= i1; i++) {
+      const quiet = i < i1 && pk[i] < thr;
+      if (quiet && run < 0) run = i;
+      if (!quiet && run >= 0) {
+        const ts = run / N * dur, te = i / N * dur;
+        if (te - ts >= minSil) {
+          const a1 = Math.max(ts + pad, s0), b1 = Math.min(te - pad, s1);
+          if (b1 - a1 > 0.08) out.push([c.start + (a1 - s0) / c.speed, c.start + (b1 - s0) / c.speed]);
+        }
+        run = -1;
+      }
+    }
+    return out;
+  };
+
+  VC.beatTimes = function (c, a) {
+    const pk = a && a.peaks;
+    if (!pk) return [];
+    const N = pk.length, dur = a.duration, per = N / dur;
+    const s0 = c.srcIn, s1 = c.srcIn + c.duration * c.speed;
+    const w = Math.max(2, Math.round(0.5 * per));
+    const i0 = Math.max(1, Math.floor(s0 * per)), i1 = Math.min(N - 2, Math.ceil(s1 * per));
+    const out = [];
+    let last = -1;
+    for (let i = i0; i <= i1; i++) {
+      let avg = 0;
+      for (let j = i - w; j < i; j++) avg += pk[Math.max(0, j)];
+      avg /= w;
+      if (pk[i] > 0.3 && pk[i] > avg * 1.6 + 0.08 && pk[i] >= pk[i - 1] && pk[i] >= pk[i + 1]) {
+        const t = i / per;
+        if (t - last >= 0.28) { out.push(c.start + (t - s0) / c.speed); last = t; }
+      }
+    }
+    return out;
   };
 
   /** Bron-tijd van een clip op tijdlijntijd t (geklemd). */
   VC.srcTime = function (c, t, asset) {
-    let s = c.srcIn + (t - c.start) * c.speed;
+    let s = c.freeze ? c.srcIn : c.srcIn + (t - c.start) * c.speed;
     const d = asset && asset.duration ? asset.duration : Infinity;
     return clamp(s, 0, Math.max(0, d - 0.001));
   };
@@ -325,6 +413,16 @@
       right.transIn = null; right.start = t;
       right.fadeIn = 0; right.vFadeIn = 0;
       c.fadeOut = 0; c.vFadeOut = 0;
+      if (c.keys && Object.keys(c.keys).length) {
+        const L = {}, R = {};
+        for (const p in c.keys) {
+          const k = c.keys[p], vAt = VC.evalKey(c, p, off);
+          L[p] = k.filter((x) => x.t < off).concat([{ t: off, v: vAt }]);
+          R[p] = [{ t: 0, v: vAt }].concat(k.filter((x) => x.t > off).map((x) => ({ t: x.t - off, v: x.v })));
+        }
+        c.keys = L; right.keys = R;
+      }
+      if (c.freeze) right.freeze = true;
       c.duration = off;
       this.clips.push(right);
       if (c.lane === 0) {
@@ -383,16 +481,17 @@
       const c = this.clip(id);
       if (!c) return 0;
       const a = this.assets[c.assetId];
-      const limited = a && (a.kind === 'video' || a.kind === 'audio');
+      const limited = a && (a.kind === 'video' || a.kind === 'audio') && !c.freeze;
       const maxSrc = limited ? a.duration : Infinity;
       let d = delta;
       if (edge === 'L') {
         if (limited) d = Math.max(d, -c.srcIn / c.speed);
         d = Math.min(d, c.duration - 0.1);
         if (c.lane !== 0) d = Math.max(d, -c.start);
-        c.srcIn += d * c.speed; c.duration -= d;
+        if (!c.freeze) c.srcIn += d * c.speed;
+        c.duration -= d;
         if (c.lane !== 0) { c.start += d; c.anchorOffset += d; }
-        else if (c.transIn && d > 0) { /* behoud overgang */ }
+        if (c.keys) for (const p in c.keys) c.keys[p].forEach((k) => { k.t -= d; });
       } else {
         d = Math.max(d, -(c.duration - 0.1));
         const room = (maxSrc - (c.srcIn + c.duration * c.speed)) / c.speed;
@@ -473,7 +572,58 @@
       if (a && (a.kind === 'video' || a.kind === 'audio')) {
         nd = Math.min(nd, (a.duration - c.srcIn) / speed);
       }
+      const od = c.duration;
       c.speed = speed; c.duration = Math.max(0.1, nd);
+      if (c.keys && od > 0) for (const p in c.keys) c.keys[p].forEach((k) => { k.t *= c.duration / od; });
+    }
+
+    freezeAt(id, t, dur) {
+      const c = this.clip(id);
+      if (!c || c.kind !== 'video' || c.lane !== 0 || c.freeze) return null;
+      if (t <= c.start + 0.04 || t >= c.start + c.duration - 0.04) return null;
+      this.snapshot();
+      const a = this.assets[c.assetId];
+      const srcT = VC.srcTime(c, t, a);
+      this._splitClip(c, t);
+      const f = VC.deepClone(c);
+      f.id = this.uid('c'); f.freeze = true; f.srcIn = srcT; f.duration = dur || 3; f.speed = 1;
+      f.audioMuted = true; f.transIn = null; f.fadeIn = 0; f.fadeOut = 0; f.vFadeIn = 0; f.vFadeOut = 0;
+      f.keys = {}; f.name = c.name + ' (stilstaand)'; f.anchorId = null;
+      c.freeze = false;
+      const i = this.storyline.indexOf(c.id);
+      this.clips.push(f);
+      this.storyline.splice(i + 1, 0, f.id);
+      this.changed();
+      return f;
+    }
+
+    /** Verschuift de bronbeelden binnen de clip (slip). Geeft toegepaste delta (bronseconden/snelheid). */
+    _slip(id, delta) {
+      const c = this.clip(id);
+      const a = c && this.assets[c.assetId];
+      if (!c || !a || c.freeze || (a.kind !== 'video' && a.kind !== 'audio')) return 0;
+      const maxIn = Math.max(0, a.duration - c.duration * c.speed);
+      const n = clamp(c.srcIn + delta * c.speed, 0, maxIn);
+      const applied = (n - c.srcIn) / c.speed;
+      c.srcIn = n;
+      return applied;
+    }
+
+    /** Verwijdert tijdlijnbereiken [a,b] uit één clip (ripple op de hoofdlijn). */
+    removeRanges(id, ranges) {
+      if (!this.clip(id) || !ranges.length) return 0;
+      this.snapshot();
+      let n = 0;
+      for (const [a, b] of ranges.slice().sort((x, y) => y[0] - x[0])) {
+        const c = this.clip(id);
+        if (!c) break;
+        this._splitClip(c, b);
+        const mid = this._splitClip(c, a);
+        if (mid) { this._delete([mid.id]); n++; }
+        else if (a <= c.start + 0.011) { this._delete([c.id]); n++; break; }
+      }
+      this.changed();
+      return n;
     }
 
     setProps(ids, fn, key) {

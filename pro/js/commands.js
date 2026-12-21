@@ -93,7 +93,7 @@
     addTitle(preset, t, lane) {
       const c = VC.makeClip({
         kind: 'title', name: preset.name, duration: 4, vFadeIn: 0.35, vFadeOut: 0.35,
-        title: { text: preset.text, text2: preset.text2 || '', style: preset.style, size: preset.size, color: preset.color, posX: preset.posX, posY: preset.posY }
+        title: { text: preset.text, text2: preset.text2 || '', anim: preset.anim || 'none', style: preset.style, size: preset.size, color: preset.color, posX: preset.posX, posY: preset.posY }
       });
       this._place(c, 'connect', t, lane || 0);
     },
@@ -162,6 +162,132 @@
       P().setProps(ids, (c) => { c.posX = 0; c.posY = 0; c.scale = 100; c.rotation = 0; c.cropL = c.cropR = c.cropT = c.cropB = 0; });
     },
     resetColor() { const ids = VC.selIds(); if (ids.length) P().setProps(ids, (c) => { c.color = VC.defaultColor(); c.effects = []; }); },
+
+    /* ---------- extra bewerkingstools ---------- */
+    freezeFrame() {
+      const p = P(), t = E().time;
+      const c = VC.selClips().find((x) => x.lane === 0 && x.kind === 'video' && t > x.start + 0.05 && t < x.start + x.duration - 0.05)
+        || p.clipsAt(t).find((x) => x.lane === 0 && x.kind === 'video');
+      if (!c) { VC.toast('Zet de afspeelkop midden in een videoclip op de hoofdlijn.'); return; }
+      const f = p.freezeAt(c.id, t, 3);
+      if (f) { VC.setSel([f.id]); VC.toast('Stilstaand beeld van 3 s toegevoegd — sleep de rand om langer te maken'); }
+      else VC.toast('Stilstaand beeld kan hier niet.');
+    },
+
+    duplicate() {
+      const p = P(), clips = VC.selClips();
+      if (!clips.length) { VC.toast('Selecteer eerst een clip.'); return; }
+      let last = null;
+      clips.slice().sort((a, b) => a.start - b.start).forEach((src) => {
+        const c = VC.deepClone(src);
+        c.id = null; c.anchorId = null; c.transIn = null;
+        if (src.lane === 0) p.insertAt(c, src.start + src.duration);
+        else p.connect(c, src.start + src.duration, src.lane);
+        last = c;
+      });
+      if (last) VC.setSel([last.id]);
+    },
+
+    removeSilence() {
+      const p = P(), c = VC.selClips()[0];
+      const a = c && p.assets[c.assetId];
+      if (!c || !a) { VC.toast('Selecteer eerst een clip met geluid (video of audio).'); return; }
+      if (!a.peaks) { VC.toast('Geen geluidsanalyse beschikbaar (bestand te groot of zonder audio).'); return; }
+      const mkR = (min, max, step, val) => el('input', { type: 'range', min, max, step, value: val });
+      const thr = mkR(-50, -12, 1, -32), mn = mkR(0.2, 2, 0.05, 0.5), pad = mkR(0, 0.4, 0.01, 0.12);
+      const info = el('p', { style: { margin: '10px 0', color: '#cfe0ff', fontWeight: '600' } });
+      const lbl = (t, r) => el('div', { class: 'mrow' }, el('span', { text: t }), r);
+      let ranges = [];
+      const upd = () => {
+        ranges = VC.silenceRanges(c, a, +thr.value, +mn.value, +pad.value);
+        const tot = ranges.reduce((s2, r) => s2 + (r[1] - r[0]), 0);
+        info.textContent = ranges.length ? `${ranges.length} stiltes gevonden · ${tot.toFixed(1)} s wordt verwijderd` : 'Geen stiltes gevonden met deze instellingen';
+      };
+      [thr, mn, pad].forEach((r) => r.addEventListener('input', upd));
+      upd();
+      VC.modal({
+        title: 'Verwijder stiltes',
+        body: [el('p', { class: 'hint', text: 'Knipt automatisch pauzes uit de geselecteerde clip en sluit het gat (ideaal voor praatvideo\'s).' }),
+          lbl('Drempel (dB t.o.v. piek)', thr), lbl('Minimale stilte (s)', mn), lbl('Marge rondom (s)', pad), info],
+        buttons: [{ label: 'Annuleer' }, {
+          label: 'Verwijder stiltes', primary: true,
+          action: () => { if (!ranges.length) return false; const n = p.removeRanges(c.id, ranges); VC.setSel([]); VC.toast(n + ' stiltes verwijderd'); }
+        }]
+      });
+    },
+
+    beatMarkers() {
+      const p = P(), c = VC.selClips().find((x) => { const a = p.assets[x.assetId]; return a && a.peaks; });
+      if (!c) { VC.toast('Selecteer een clip met muziek/geluid (met golfvorm).'); return; }
+      const times = VC.beatTimes(c, p.assets[c.assetId]).slice(0, 300);
+      if (!times.length) { VC.toast('Geen duidelijke beats gevonden.'); return; }
+      p.snapshot();
+      times.forEach((t) => p.markers.push({ t: +t.toFixed(3), name: 'Beat' }));
+      p.markers.sort((x, y) => x.t - y.t);
+      p.changed();
+      VC.toast(times.length + ' beat-markers geplaatst — gebruik "Splits op markers" om op de beat te knippen');
+    },
+
+    splitAtMarkers() {
+      const p = P();
+      if (!p.markers.length) { VC.toast('Er zijn geen markers. Plaats ze met M of via "Markers op beats".'); return; }
+      const ids = VC.selIds();
+      p.snapshot();
+      let n = 0;
+      p.markers.slice().sort((a, b) => b.t - a.t).forEach((m) => {
+        const targets = ids.length ? ids : null;
+        const cl = (targets ? targets.map((i) => p.clip(i)) : p.clips.slice()).filter((c) => c && m.t > c.start + 0.02 && m.t < c.start + c.duration - 0.02);
+        cl.forEach((c) => { if (p._splitClip(c, m.t)) n++; });
+      });
+      p.changed();
+      VC.toast(n + ' knippen gemaakt op markers');
+    },
+
+    clearMarkers() { const p = P(); if (!p.markers.length) return; p.snapshot(); p.markers = []; p.changed(); },
+
+    autoColor() {
+      const p = P();
+      const ids = this._fxTargets().filter((id) => { const k = p.clip(id).kind; return k === 'video' || k === 'image'; });
+      if (!ids.length) { VC.toast('Selecteer eerst een video- of fotoclip.'); return; }
+      const smp = E().sampleClip(p.clip(ids[0]));
+      if (!smp) { VC.toast('Zet de afspeelkop op de clip zodat hij geanalyseerd kan worden.'); return; }
+      const n = smp.length / 4, L = new Float32Array(n);
+      let mr = 0, mg = 0, mb = 0, ml = 0;
+      for (let i = 0; i < n; i++) {
+        const r = smp[i * 4] / 255, g = smp[i * 4 + 1] / 255, b = smp[i * 4 + 2] / 255;
+        L[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b; mr += r; mg += g; mb += b; ml += L[i];
+      }
+      mr /= n; mg /= n; mb /= n; ml /= n;
+      const so = Array.from(L).sort((a, b) => a - b);
+      const lo = so[Math.floor(n * 0.02)], hi = so[Math.floor(n * 0.98)];
+      const cl = VC.clamp;
+      const exp = cl(Math.log2(0.45 / Math.max(0.03, ml)) / 1.4 * 100 * 0.8, -70, 70);
+      const rng = hi - lo;
+      const contrast = rng < 0.85 ? cl((0.85 / Math.max(rng, 0.2) - 1) * 100 * 0.7, 0, 40) : 0;
+      const temp = cl((mb - mr) / (0.28 * (mb + mr + 1e-4)) * 100 * 0.5, -50, 50);
+      const tint = cl((mg - (mr + mb) / 2) / (0.18 * (mg + 1e-4)) * 100 * 0.4, -40, 40);
+      VC.Inspector._self = true;
+      p.setProps(ids, (c) => {
+        c.color = Object.assign(VC.defaultColor(), c.color);
+        c.color.exp[0] = Math.round(exp); c.color.contrast = Math.round(contrast);
+        c.color.temp = Math.round(temp); c.color.tint = Math.round(tint);
+      });
+      VC.Inspector._self = false;
+      VC.Inspector.render();
+      VC.toast(`Kleurbalans: belichting ${Math.round(exp)}, contrast ${Math.round(contrast)}, temperatuur ${Math.round(temp)}`);
+    },
+
+    async snapshotPhoto() {
+      const e = E();
+      e.pause(); e.dirty = true;
+      await VC.wait(160);
+      e.canvas.toBlob((b) => {
+        if (!b) { VC.toast('Kon het beeld niet opslaan.'); return; }
+        const tc = VC.fmtTC(e.viewTime != null ? e.viewTime : e.time, e.project.fps).replace(/:/g, '-');
+        VC.download(b, `@Vroonphoto-beeld-${tc}.png`);
+        VC.toast('Beeld opgeslagen als foto (PNG)');
+      }, 'image/png');
+    },
 
     /* ---------- bereik en markers ---------- */
     markIn() {
@@ -366,7 +492,7 @@
         ['Ongedaan / opnieuw', '⌘Z / ⇧⌘Z'], ['Kopiëren / plakken / knippen', '⌘C / ⌘V / ⌘X'], ['Alles selecteren', '⌘A'],
         ['Bereik begin / einde', 'I / O'], ['Clip als bereik', 'X'], ['Marker toevoegen', 'M'], ['Clip aan/uit', 'V'],
         ['Skimmen aan/uit', 'S'], ['Uitlijnen aan/uit', 'N'], ['Overgang toevoegen', '⌘T'], ['Audio losmaken', '⇧⌘S'],
-        ['Inzoomen / uitzoomen', '⌘+ / ⌘−'], ['Tijdlijn passend', '⇧Z'], ['Importeren', '⌘I'], ['Delen', '⌘E']
+        ['Stilstaand beeld', '⌥F'], ['Dupliceer clip', '⌘D'], ['Slip (bronbeelden verschuiven)', 'T + sleep'], ['Inzoomen / uitzoomen', '⌘+ / ⌘−'], ['Tijdlijn passend', '⇧Z'], ['Importeren', '⌘I'], ['Delen', '⌘E']
       ];
       VC.modal({
         title: 'Sneltoetsen', wide: true,
@@ -396,6 +522,7 @@
       if (tg && tg.closest && tg.closest('input,textarea,select')) { if (e.key === 'Escape') tg.blur(); return; }
       const C = VC.cmd, mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), sh = e.shiftKey, alt = e.altKey;
       const go = (f) => { e.preventDefault(); f(); };
+      if (alt && e.code === 'KeyF') return go(() => C.freezeFrame());
       if (mod) {
         switch (k) {
           case 'z': return go(() => (sh ? C.redo() : C.undo()));
@@ -409,6 +536,7 @@
           case 't': return go(() => C.addTransition());
           case 's': return go(() => { if (sh) C.detachAudio(); });
           case 'l': return go(() => C.toggleLoop());
+          case 'd': return go(() => C.duplicate());
           case '=': case '+': return go(() => C.zoomIn());
           case '-': return go(() => C.zoomOut());
           case '4': return go(() => C.toggleInspector());
@@ -461,7 +589,7 @@
     const hasSel = () => VC.selIds().length > 0;
     return [
       { label: 'Bestand', items: [
-        { label: 'Nieuw project…', cmd: 'newProject' }, { label: 'Importeer media…', sc: '⌘I', cmd: 'import' }, 'sep',
+        { label: 'Nieuw project…', cmd: 'newProject' }, { label: 'Importeer media…', sc: '⌘I', cmd: 'import' }, { label: 'Bewaar huidig beeld als foto…', cmd: 'snapshotPhoto' }, 'sep',
         { label: 'Projecteigenschappen…', cmd: 'projectProps' }, 'sep', { label: 'Deel (exporteer)…', sc: '⌘E', cmd: 'share' }] },
       { label: 'Wijzig', items: [
         { label: 'Ongedaan maken', sc: '⌘Z', cmd: 'undo' }, { label: 'Opnieuw', sc: '⇧⌘Z', cmd: 'redo' }, 'sep',
@@ -477,10 +605,12 @@
       { label: 'Clip', items: [
         { label: 'Voeg toe aan einde', sc: 'E', cmd: 'append' }, { label: 'Voeg in', sc: 'W', cmd: 'insert' }, { label: 'Verbind met storyline', sc: 'Q', cmd: 'connect' }, { label: 'Overschrijf', sc: 'D', cmd: 'overwrite' }, 'sep',
         { label: 'Voeg Cross Dissolve toe', sc: '⌘T', cmd: 'addTransition' }, { label: 'Basis-titel toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[0]] }, { label: '@Vroonphoto-credit toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[6]] }, 'sep',
+        { label: 'Stilstaand beeld (freeze frame)', sc: '⌥F', cmd: 'freezeFrame' }, { label: 'Dupliceer', sc: '⌘D', cmd: 'duplicate', enabled: hasSel }, 'sep',
+        { label: 'Verwijder stiltes…', cmd: 'removeSilence', enabled: hasSel }, { label: 'Markers op beats', cmd: 'beatMarkers', enabled: hasSel }, { label: 'Splits op markers', cmd: 'splitAtMarkers' }, { label: 'Wis alle markers', cmd: 'clearMarkers' }, 'sep',
         { label: 'Audio losmaken', sc: '⇧⌘S', cmd: 'detachAudio', enabled: hasSel }, { label: 'Clip aan/uit', sc: 'V', cmd: 'toggleEnable', enabled: hasSel }, 'sep',
         { label: 'Snelheid 50% (slow-mo)', cmd: 'setSpeed', args: [0.5] }, { label: 'Snelheid normaal', cmd: 'setSpeed', args: [1] }, { label: 'Snelheid 200%', cmd: 'setSpeed', args: [2] }, { label: 'Snelheid 400%', cmd: 'setSpeed', args: [4] }] },
       { label: 'Wijzig clip', items: [
-        { label: 'Herstel transformatie', cmd: 'resetTransform', enabled: hasSel }, { label: 'Herstel kleur & effecten', cmd: 'resetColor', enabled: hasSel }] },
+        { label: 'Automatische kleurbalans', cmd: 'autoColor', enabled: hasSel }, { label: 'Herstel transformatie', cmd: 'resetTransform', enabled: hasSel }, { label: 'Herstel kleur & effecten', cmd: 'resetColor', enabled: hasSel }] },
       { label: 'Weergave', items: [
         { label: 'Skimmen', sc: 'S', cmd: 'toggleSkim' }, { label: 'Uitlijnen', sc: 'N', cmd: 'toggleSnap' }, { label: 'Veilig kader', cmd: 'toggleSafe' }, 'sep',
         { label: 'Zoom in', sc: '⌘+', cmd: 'zoomIn' }, { label: 'Zoom uit', sc: '⌘−', cmd: 'zoomOut' }, { label: 'Tijdlijn passend', sc: '⇧Z', cmd: 'zoomFit' }, 'sep',

@@ -13,7 +13,7 @@
   <title>VroonCut Pro — by @Vroonphoto</title>
   <script>
     // Versie-sturing: ?v=... omzeilt de Safari-cache (de knop ↻ gebruikt dit)
-    window.VC_BUILD = '1.0.2';
+    window.VC_BUILD = '1.1.0';
     window.VC_V = new URLSearchParams(location.search).get('v') || window.VC_BUILD;
     document.write('<link rel="stylesheet" href="css/pro.css?v=' + window.VC_V + '">');
   </script>
@@ -78,7 +78,7 @@
         <div id="viewerEmpty"><div><div class="big">VroonCut Pro</div><div>Importeer media en sleep het naar de tijdlijn</div></div></div>
       </div>
       <div class="viewer-f">
-        <div class="vf-left"><span id="vfFormat"></span></div>
+        <div class="vf-left"><button class="vbtn" id="tSnap" title="Bewaar dit beeld als foto">📷</button> <span id="vfFormat"></span></div>
         <div class="vf-center">
           <button class="vbtn" id="tGoStart" title="Naar begin (Home)">⏮</button>
           <button class="vbtn" id="tPrev" title="Vorig frame (←)">◂</button>
@@ -110,7 +110,7 @@
     </div>
     <div class="mb-group tools" id="tools">
       <button data-tool="select" class="on" title="Selecteren (A)">➤</button>
-      <button data-tool="trim" title="Trimmen (T)">⇔</button>
+      <button data-tool="trim" title="Trimmen / Slip (T)">⇔</button>
       <button data-tool="range" title="Bereik (R)">▭</button>
       <button data-tool="blade" title="Mes (B)">✂</button>
       <button data-tool="zoom" title="Zoom (Z)">⌕</button>

@@ -10,6 +10,7 @@
     _self: false, _colorTab: 'col',
 
     init() {
+      VC.$('#inspectorBody').addEventListener('pointerdown', (e) => { if (e.target.closest('input')) { this._hold = true; window.addEventListener('pointerup', () => { this._hold = false; }, { once: true }); } });
       VC.bus.on('selection', () => this.render());
       VC.bus.on('project', () => { if (!this._self) this.render(); });
       this.render();
@@ -34,6 +35,57 @@
         get: () => VC.getPath(c0, path),
         set: (v) => this.edit((c) => VC.setPath(c, path, v), path)
       });
+    },
+
+    kfSlider(label, prop, min, max, step, def) {
+      const c0 = VC.selClips()[0], E = VC.engine, clamp = VC.clamp;
+      const lt0 = () => clamp(E.time - c0.start, 0, c0.duration);
+      const animated = () => !!(c0.keys && c0.keys[prop] && c0.keys[prop].length);
+      const cur = () => { const k = VC.evalKey(c0, prop, lt0()); return k == null ? c0[prop] : k; };
+      return VC.sliderRow(label, {
+        min, max, step, def, get: cur,
+        set: (v) => {
+          if (animated()) this.edit((c) => VC.setKeyAt(c, prop, clamp(E.time - c.start, 0, c.duration), v), 'key' + prop);
+          else this.edit((c) => { c[prop] = v; }, prop);
+        },
+        kf: {
+          state: () => (animated() ? (VC.keyAt(c0, prop, lt0()) ? 2 : 1) : 0),
+          toggle: () => {
+            const v = cur();
+            this.edit((c) => {
+              const lt = clamp(E.time - c.start, 0, c.duration);
+              if (VC.keyAt(c, prop, lt)) { VC.removeKeyAt(c, prop, lt); if (!(c.keys && c.keys[prop])) c[prop] = v; }
+              else VC.setKeyAt(c, prop, lt, v);
+            });
+          },
+          reset: () => { this.edit((c) => { if (c.keys) delete c.keys[prop]; c[prop] = def; }); }
+        }
+      });
+    },
+
+    layout(kind) {
+      const P = VC.project, W = P.width, H = P.height, sc = 0.32, m = 0.04;
+      const ox = W / 2 * (1 - sc) - W * m, oy = H / 2 * (1 - sc) - H * m;
+      this.edit((c) => {
+        c.cropL = c.cropR = c.cropT = c.cropB = 0; c.conform = 'fit';
+        if (c.keys) ['scale', 'posX', 'posY'].forEach((p) => delete c.keys[p]);
+        const set = (s, x, y) => { c.scale = s; c.posX = x; c.posY = y; };
+        if (kind === 'tl') set(32, -ox, oy); else if (kind === 'tr') set(32, ox, oy);
+        else if (kind === 'bl') set(32, -ox, -oy); else if (kind === 'br') set(32, ox, -oy);
+        else if (kind === 'splitL') { c.conform = 'fill'; c.cropL = 25; c.cropR = 25; set(100, -W / 4, 0); }
+        else if (kind === 'splitR') { c.conform = 'fill'; c.cropL = 25; c.cropR = 25; set(100, W / 4, 0); }
+        else set(100, 0, 0);
+      });
+      this.render();
+    },
+
+    tick() {
+      const c = VC.selClips()[0];
+      if (!c || !c.keys || !Object.keys(c.keys).length || S.inspTab !== 'video' || this._self || this._hold) return;
+      const t = Math.round(VC.engine.time * 10);
+      if (t === this._lt) return;
+      this._lt = t;
+      this.render();
     },
 
     render() {
@@ -141,10 +193,15 @@
         fxHost.append(
           el('div', { class: 'fx-row' }, cb, el('span', { class: 'n', text: def.name }),
             el('button', { class: 'btn small danger', text: '✕', onclick: () => { this.edit((cc) => { cc.effects = cc.effects.filter((x) => x.type !== fx.type); }); this.render(); } })),
-          VC.sliderRow('Hoeveelheid', {
+          VC.sliderRow(fx.type === 'chroma' ? 'Tolerantie' : 'Hoeveelheid', {
             min: 0, max: 100, step: 1, def: def.def || 50, get: () => fx.amount,
             set: (v) => this.edit((cc) => { const e = cc.effects.find((x) => x.type === fx.type); if (e) e.amount = v; }, 'fx' + fx.type)
-          }));
+          }),
+          fx.type === 'chroma' ? (() => {
+            const ci = el('input', { type: 'color', value: fx.color || '#00ff00' });
+            ci.addEventListener('input', () => this.edit((cc) => { const e = cc.effects.find((x) => x.type === 'chroma'); if (e) e.color = ci.value; }, 'fxcolor'));
+            return el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Sleutelkleur' }), ci);
+          })() : null);
       });
       const add = el('select');
       add.append(el('option', { value: '', text: '+ Effect toevoegen…' }));
@@ -153,13 +210,22 @@
       fxHost.append(el('div', { class: 'row2', style: { marginTop: '8px' } }, el('span'), add));
       body.append(this.sect('Effecten', fxHost));
 
-      body.append(this.sect('Compositing', [s('Dekking', 'opacity', 0, 100, 1, 100)]));
+      body.append(this.sect('Compositing', [this.kfSlider('Dekking', 'opacity', 0, 100, 1, 100)]));
       const conf = el('select');
       [['fit', 'Passend'], ['fill', 'Vullen'], ['none', 'Geen']].forEach(([v, t]) => conf.append(el('option', { value: v, text: t, selected: c.conform === v })));
       conf.addEventListener('change', () => this.edit((cc) => { cc.conform = conf.value; }));
-      const tr = [s('Schaal', 'scale', 5, 400, 1, 100), s('Rotatie', 'rotation', -180, 180, 1, 0), s('Positie X', 'posX', -2000, 2000, 1, 0), s('Positie Y', 'posY', -2000, 2000, 1, 0)];
+      const tr = [this.kfSlider('Schaal', 'scale', 5, 400, 1, 100), this.kfSlider('Rotatie', 'rotation', -180, 180, 1, 0), this.kfSlider('Positie X', 'posX', -2000, 2000, 1, 0), this.kfSlider('Positie Y', 'posY', -2000, 2000, 1, 0)];
+      const flip = (prop, lb) => { const cb = el('input', { type: 'checkbox' }); cb.checked = !!c[prop]; cb.addEventListener('change', () => this.edit((cc) => { cc[prop] = cb.checked; })); return el('label', { style: { marginRight: '14px' } }, cb, ' ' + lb); };
+      if (c.kind !== 'title') tr.push(el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Spiegelen' }), el('div', null, flip('flipH', 'Horizontaal'), flip('flipV', 'Verticaal'))));
       if (c.kind === 'video' || c.kind === 'image') tr.push(el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Ruimtelijk' }), conf), s('Ken Burns zoom', 'kenBurns', 0, 100, 1, 0));
       body.append(this.sect('Transformeren', tr));
+      if (c.kind !== 'title') {
+        const lb = (t, k) => el('button', { class: 'btn small', text: t, onclick: () => this.layout(k) });
+        body.append(this.sect('Indeling (PiP & split)', [
+          el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px' } },
+            lb('↖ PiP', 'tl'), lb('↗ PiP', 'tr'), lb('↙ PiP', 'bl'), lb('↘ PiP', 'br'), lb('◧ Links', 'splitL'), lb('◨ Rechts', 'splitR'), lb('⟲ Vol beeld', 'reset')),
+          el('div', { class: 'hint', style: { marginTop: '6px' }, text: 'Plaats deze clip als verbonden clip (Q) boven je hoofdclip voor beeld-in-beeld of split-screen.' })], false));
+      }
       if (c.kind === 'video' || c.kind === 'image') {
         body.append(this.sect('Bijsnijden', [s('Links', 'cropL', 0, 90, 1, 0), s('Rechts', 'cropR', 0, 90, 1, 0), s('Boven', 'cropT', 0, 90, 1, 0), s('Onder', 'cropB', 0, 90, 1, 0)], false));
       }
@@ -181,11 +247,15 @@
       [['basic', 'Basis'], ['bold', 'Bold Impact'], ['lower', 'Lower Third'], ['neon', 'Neon Pill'], ['outline', 'Outline'], ['cinema', 'Ondertitel'], ['credit', 'Credit']].forEach(([v, t]) => style.append(el('option', { value: v, text: t, selected: T.style === v })));
       style.addEventListener('change', mk((cc, v) => { cc.title.style = v; }));
       const col = el('input', { type: 'color', value: T.color || '#ffffff' }); col.addEventListener('input', mk((cc, v) => { cc.title.color = v; }));
+      const anim = el('select');
+      [['none', 'Geen'], ['pop', 'Pop'], ['slideup', 'Omhoog schuiven'], ['zoom', 'Inzoomen'], ['slideleft', 'Van links']].forEach(([v, t]) => anim.append(el('option', { value: v, text: t, selected: (T.anim || 'none') === v })));
+      anim.addEventListener('change', mk((cc, v) => { cc.title.anim = v; }));
       body.append(this.sect('Tekst', [
         el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Tekst' }), text),
         el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Subtekst' }), text2),
         el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Stijl' }), style),
         el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Kleur' }), col),
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Animatie' }), anim),
         this.slider('Grootte (%)', 'title.size', 2, 30, 0.5, 9),
         this.slider('Positie X (%)', 'title.posX', -50, 50, 1, 0),
         this.slider('Positie Y (%)', 'title.posY', -50, 50, 1, 0)
@@ -213,6 +283,7 @@
       lk.append(el('option', { value: '', text: 'Kies een look…' }));
       VC.LOOKS.forEach((l, i) => lk.append(el('option', { value: i, text: l.name })));
       lk.addEventListener('change', () => { if (lk.value !== '') VC.cmd.applyLook(parseInt(lk.value, 10)); });
+      body.append(el('div', { style: { padding: '8px 12px 0' } }, el('button', { class: 'btn primary', text: '✨ Automatische kleurbalans', onclick: () => VC.cmd.autoColor() })));
       body.append(this.sect('Looks', [el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Look' }), lk),
         el('button', { class: 'btn', text: 'Herstel kleur', onclick: () => { this.edit((cc) => { cc.color = VC.defaultColor(); }); this.render(); } })]));
     },
