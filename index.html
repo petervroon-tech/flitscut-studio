@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="nl">
+
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -12,8 +13,9 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.0.2" />
+  <link rel="stylesheet" href="styles.css?v=2.0.3" />
 </head>
+
 <body>
   <div class="app-shell">
     <!-- Top Toolbar -->
@@ -21,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.0.2</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.0.3</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -54,7 +56,8 @@
           📁 Video Openen
           <input id="fileInput" type="file" accept="video/*" hidden />
         </label>
-        <button id="btnAutoFullTop" class="btn btn-flash btn-sm" title="AI kiest zelfstandig de beste momenten en maakt een spetterende clip">
+        <button id="btnAutoFullTop" class="btn btn-flash btn-sm"
+          title="AI kiest zelfstandig de beste momenten en maakt een spetterende clip">
           🤖✨ AI Spetterende Clip
         </button>
         <button id="btnExport" class="btn btn-primary" disabled>
@@ -115,7 +118,8 @@
           <div class="transport-left">
             <button id="btnPlayPause" class="btn-icon" disabled title="Afspelen / Pauzeren (Spatie)">▶</button>
             <button id="btnStop" class="btn-icon" disabled title="Terug naar begin">⏮</button>
-            <button id="btnAddMarker" class="btn btn-flash btn-sm" disabled title="Voeg flits-impact toe op huidige tijd (F)">
+            <button id="btnAddMarker" class="btn btn-flash btn-sm" disabled
+              title="Voeg flits-impact toe op huidige tijd (F)">
               ⚡ Flits Marker (F)
             </button>
           </div>
@@ -331,7 +335,8 @@
               <h3>Social Media Formaat</h3>
               <span class="hint">Auto-Crop</span>
             </div>
-            <p class="help-text">Kies direct het juiste beeldformaat voor jouw platform (vult het scherm zonder zwarte randen).</p>
+            <p class="help-text">Kies direct het juiste beeldformaat voor jouw platform (vult het scherm zonder zwarte
+              randen).</p>
             <div class="aspect-grid">
               <button class="chip active" data-aspect="original">🎞️ Origineel</button>
               <button class="chip" data-aspect="9:16">📱 9:16 TikTok / Reels</button>
@@ -346,7 +351,8 @@
               <h3>CapCut Smart Auto-Montage</h3>
               <span class="hint">AI/Actie Scan</span>
             </div>
-            <p class="help-text">Analyseert beweging, scherpte, belichting &amp; audio-pieken en monteert automatisch een strakke social-clip.</p>
+            <p class="help-text">Analyseert beweging, scherpte, belichting &amp; audio-pieken en monteert automatisch
+              een strakke social-clip.</p>
 
             <div class="control-group">
               <div class="control-label">
@@ -378,7 +384,8 @@
               <div class="control-label">
                 <span>Vrije Totale Lengte (sec)</span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                  <input id="highlightTotalNumber" type="number" min="3" max="3600" step="1" value="30" style="width:64px; padding:3px 6px; border-radius:6px; border:1px solid var(--border); background:var(--bg-input); color:var(--cyan); font-size:12px; text-align:right;" />
+                  <input id="highlightTotalNumber" type="number" min="3" max="3600" step="1" value="30"
+                    style="width:64px; padding:3px 6px; border-radius:6px; border:1px solid var(--border); background:var(--bg-input); color:var(--cyan); font-size:12px; text-align:right;" />
                   <span class="val" id="valHighlightDuration">30s</span>
                 </div>
               </div>
@@ -459,7 +466,8 @@
               <div class="control-label">
                 <span>Catchy Hook Tekst (optioneel)</span>
               </div>
-              <input id="hookTextInput" type="text" placeholder="bijv. KIJK TOT HET EINDE 🔥" maxlength="48" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;" />
+              <input id="hookTextInput" type="text" placeholder="bijv. KIJK TOT HET EINDE 🔥" maxlength="48"
+                style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;" />
             </div>
             <div class="control-group">
               <div class="control-label">
@@ -530,10 +538,14 @@
       <div class="timeline-toolbar">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span class="timeline-title">🎬 6-Sporen Tijdlijn (LumaFusion Stijl)</span>
-          <button id="btnSplitClip" class="btn btn-secondary btn-sm" title="Knip/splits clip op de playhead (S)">✂️ Splitsen (S)</button>
-          <button id="btnDeleteClip" class="btn btn-ghost btn-sm" title="Verwijder geselecteerde clip (Del)">🗑 Verwijder</button>
-          <button id="btnAddVideoClip" class="btn btn-secondary btn-sm" title="Voeg extra video clip toe op V2/V3">➕ Video Clip</button>
-          <button id="btnAddAudioClip" class="btn btn-secondary btn-sm" title="Voeg muziek of audio toe op A2/A3">🎵 + Muziek/Audio</button>
+          <button id="btnSplitClip" class="btn btn-secondary btn-sm" title="Knip/splits clip op de playhead (S)">✂️
+            Splitsen (S)</button>
+          <button id="btnDeleteClip" class="btn btn-ghost btn-sm" title="Verwijder geselecteerde clip (Del)">🗑
+            Verwijder</button>
+          <button id="btnAddVideoClip" class="btn btn-secondary btn-sm" title="Voeg extra video clip toe op V2/V3">➕
+            Video Clip</button>
+          <button id="btnAddAudioClip" class="btn btn-secondary btn-sm" title="Voeg muziek of audio toe op A2/A3">🎵 +
+            Muziek/Audio</button>
           <input id="extraVideoInput" type="file" accept="video/*" hidden />
           <input id="extraAudioInput" type="file" accept="audio/*" hidden />
         </div>
@@ -544,7 +556,8 @@
         </div>
       </div>
       <div id="multiTrackContainer" class="multitrack-container"></div>
-      <div class="timeline-track-wrapper" id="timelineWrapper" style="height:26px; flex:none;" title="Flits-markers &amp; golfvorm">
+      <div class="timeline-track-wrapper" id="timelineWrapper" style="height:26px; flex:none;"
+        title="Flits-markers &amp; golfvorm">
         <canvas id="waveformCanvas"></canvas>
         <div id="trimOverlayLeft" class="trim-shade left" style="width:0%"></div>
         <div id="trimOverlayRight" class="trim-shade right" style="width:0%"></div>
@@ -563,36 +576,48 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.0.2 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.0.3 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
       <div class="modal-body">
         <section>
           <h3>1. Video openen (Desktop, iPad &amp; iPhone)</h3>
-          <p>Klik op <strong>📁 Video Openen</strong> (of sleep een video in het venster). Grote video's (5 min+) worden direct gestreamd zonder het werkgeheugen vol te laden. Op iPhone/iPad wordt de verwerkingsresolutie automatisch op maximaal 960px gehouden zodat Safari soepel blijft draaien.</p>
+          <p>Klik op <strong>📁 Video Openen</strong> (of sleep een video in het venster). Grote video's (5 min+) worden
+            direct gestreamd zonder het werkgeheugen vol te laden. Op iPhone/iPad wordt de verwerkingsresolutie
+            automatisch op maximaal 960px gehouden zodat Safari soepel blijft draaien.</p>
         </section>
         <section>
           <h3>2. 🧹 Ruisonderdrukking (Helder &amp; Fris)</h3>
           <ul>
-            <li><strong>Ruimtelijke Denoise:</strong> Verwijdert korrel en kleurruis met strakke RGB/luma-randbewaking zodat rode en felle objecten scherp blijven.</li>
+            <li><strong>Ruimtelijke Denoise:</strong> Verwijdert korrel en kleurruis met strakke RGB/luma-randbewaking
+              zodat rode en felle objecten scherp blijven.</li>
             <li><strong>Temporele Denoise:</strong> Stabiliseert flikkerende ruis tussen frames.</li>
-            <li><strong>Detailherstel / Verscherping:</strong> Haalt randen en structuren fris op zonder ruis terug te brengen.</li>
-            <li><strong>Audio Ruisonderdrukking:</strong> High-pass (brom/wind), Low-pass (sis), Noise Gate (stilt achtergrondruis) en stem-compressie.</li>
+            <li><strong>Detailherstel / Verscherping:</strong> Haalt randen en structuren fris op zonder ruis terug te
+              brengen.</li>
+            <li><strong>Audio Ruisonderdrukking:</strong> High-pass (brom/wind), Low-pass (sis), Noise Gate (stilt
+              achtergrondruis) en stem-compressie.</li>
           </ul>
         </section>
         <section>
           <h3>3. ⚡ Flitsende Beelden</h3>
-          <p>Plaats markers met <strong>⚡ Flits Marker (F)</strong>, dubbelklik op de tijdlijn, of gebruik <strong>🥁 Auto-Flits op BPM</strong> / <strong>🎵 Detecteer Audio Peaks</strong>. Elke marker triggert Flits-burst, Zoom Punch, RGB Split en Camera Shake.</p>
+          <p>Plaats markers met <strong>⚡ Flits Marker (F)</strong>, dubbelklik op de tijdlijn, of gebruik <strong>🥁
+              Auto-Flits op BPM</strong> / <strong>🎵 Detecteer Audio Peaks</strong>. Elke marker triggert Flits-burst,
+            Zoom Punch, RGB Split en Camera Shake.</p>
         </section>
         <section>
           <h3>4. 📱 Socials &amp; Auto Highlights</h3>
-          <p>Kies je beeldformaat (<strong>9:16 TikTok/Reels</strong>, <strong>4:5 Instagram</strong>, <strong>1:1</strong>, <strong>16:9</strong>) en klik op <strong>✨ Genereer Highlight Reel</strong> (15s, 30s of 60s). De editor kiest automatisch de meest dynamische momenten, zet er flits-overgangen tussen en exporteert ze samen tot één clip.</p>
+          <p>Kies je beeldformaat (<strong>9:16 TikTok/Reels</strong>, <strong>4:5 Instagram</strong>,
+            <strong>1:1</strong>, <strong>16:9</strong>) en klik op <strong>✨ Genereer Highlight Reel</strong> (15s, 30s
+            of 60s). De editor kiest automatisch de meest dynamische momenten, zet er flits-overgangen tussen en
+            exporteert ze samen tot één clip.</p>
         </section>
         <section>
           <h3>5. ⬇ Exporteren &amp; Sneltoetsen</h3>
-          <p>Klik op <strong>⬇ Exporteren</strong> voor een kant-en-klare <code>.mp4</code> (iPhone/iPad Safari) of <code>.webm</code> (Desktop).<br/>
-          Sneltoetsen: <kbd>Spatie</kbd> Afspelen/Pauze • <kbd>F</kbd> Flits-marker • <kbd>C</kbd> Voor/Na vergelijking • <kbd>←</kbd>/<kbd>→</kbd> 0.5s springen.</p>
+          <p>Klik op <strong>⬇ Exporteren</strong> voor een kant-en-klare <code>.mp4</code> (iPhone/iPad Safari) of
+            <code>.webm</code> (Desktop).<br />
+            Sneltoetsen: <kbd>Spatie</kbd> Afspelen/Pauze • <kbd>F</kbd> Flits-marker • <kbd>C</kbd> Voor/Na
+            vergelijking • <kbd>←</kbd>/<kbd>→</kbd> 0.5s springen.</p>
         </section>
         <section>
           <h3>6. 🎬 Testen met Demo Clip</h3>
@@ -616,11 +641,13 @@
         <button id="btnCloseSegAudio" class="btn-icon" title="Sluiten">✕</button>
       </div>
       <div class="modal-body" style="gap:10px;">
-        <p class="help-text">Kies wat er met het geluid binnen dit gedeelte op de tijdlijn moet gebeuren (geldt ook bij export):</p>
+        <p class="help-text">Kies wat er met het geluid binnen dit gedeelte op de tijdlijn moet gebeuren (geldt ook bij
+          export):</p>
         <button id="btnSegAudioNormal" class="btn btn-secondary">🔊 Geluid Normaal (100%)</button>
         <button id="btnSegAudioMute" class="btn btn-flash">🔇 Geluid Uit (Mute)</button>
         <button id="btnSegAudioFade" class="btn btn-primary">📉 Geluid Wegfaden (Fade Out)</button>
-        <button id="btnSegAudioDelete" class="btn btn-ghost btn-sm" style="display:none;">🗑 Verwijder Geluidszone</button>
+        <button id="btnSegAudioDelete" class="btn btn-ghost btn-sm" style="display:none;">🗑 Verwijder
+          Geluidszone</button>
       </div>
     </div>
   </div>
@@ -638,12 +665,14 @@
       <div class="modal-body" style="gap:12px;">
         <p id="approvalSummary" style="color:var(--text); font-size:13px;"></p>
 
-        <div class="control-group" style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+        <div class="control-group"
+          style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
           <div class="control-label" style="margin-bottom:6px;">
             <span>🎵 Muziek toevoegen aan deze AI clip?</span>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
-            <select id="approvalMusicSelect" style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;">
+            <select id="approvalMusicSelect"
+              style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;">
               <option value="none">🔇 Geen muziek (alleen origineel geluid)</option>
               <option value="house">🎧 AI Beat: Festival House (126 BPM)</option>
               <option value="trap">🔥 AI Beat: Dark Trap (138 BPM)</option>
@@ -651,7 +680,8 @@
               <option value="lofi">🌅 AI Beat: Chill Lo-Fi (85 BPM)</option>
               <option value="custom">📁 Eigen muziekbestand...</option>
             </select>
-            <button id="approvalMusicFileBtn" class="btn btn-secondary btn-sm" style="display:none;">Kies bestand</button>
+            <button id="approvalMusicFileBtn" class="btn btn-secondary btn-sm" style="display:none;">Kies
+              bestand</button>
           </div>
           <div class="control-label" style="margin-top:8px;">
             <span>Muziek Volume</span>
@@ -660,10 +690,12 @@
           <input type="range" id="approvalMusicVolumeSlider" min="0" max="100" step="1" value="55" />
         </div>
 
-        <p class="help-text">Je kunt eerst de preview bekijken in de editor voordat je toestemming geeft voor export en publicatie.</p>
+        <p class="help-text">Je kunt eerst de preview bekijken in de editor voordat je toestemming geeft voor export en
+          publicatie.</p>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
           <button id="btnApprovalPreview" class="btn btn-secondary">▶ Eerst Preview Bekijken</button>
-          <button id="btnApprovalPublish" class="btn btn-primary">✅ Toestemming Geven &amp; Exporteren (@Vroonphoto)</button>
+          <button id="btnApprovalPublish" class="btn btn-primary">✅ Toestemming Geven &amp; Exporteren
+            (@Vroonphoto)</button>
           <button id="btnApprovalReject" class="btn btn-ghost">❌ Geen Toestemming / Zelf Aanpassen</button>
         </div>
       </div>
@@ -682,7 +714,8 @@
       </div>
       <div class="modal-body" style="gap:12px;">
         <label for="exportFilenameInput" style="color:var(--text); font-weight:600;">Bestandsnaam:</label>
-        <input id="exportFilenameInput" type="text" value="@Vroonphoto" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:15px; outline:none;" />
+        <input id="exportFilenameInput" type="text" value="@Vroonphoto"
+          style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:15px; outline:none;" />
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
           <button id="btnCancelExportName" class="btn btn-secondary">Annuleren</button>
           <button id="btnConfirmExportName" class="btn btn-primary">⬇ Start Export</button>
@@ -692,8 +725,10 @@
   </div>
 
   <!-- Hidden source video element -->
-  <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
+  <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous"
+    style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=2.0.2"></script>
+  <script type="module" src="js/app.js?v=2.0.3"></script>
 </body>
+
 </html>

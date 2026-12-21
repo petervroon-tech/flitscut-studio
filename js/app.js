@@ -1,7 +1,11 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.2';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.2';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.2';
-import { MultiTrackManager } from './multitrack.js?v=2.0.2';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.1';
+import { MultiTrackManager } from './multitrack.js?v=2.0.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.3';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.3';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.3';
+import { MultiTrackManager } from './multitrack.js?v=2.0.3';
 
 const PRESETS = {
   flitsend: {
@@ -731,7 +735,7 @@ class FlitsCutApp {
     });
     this.el.btnAddVideoClip?.addEventListener('click', () => {
       const tr = this.multiTrack.activeTrackId;
-      this.pendingTrackTarget = tr.startsWith('V') ? (tr === 'V1' ? 'V2' : tr) : 'V2';
+      this.pendingTrackTarget = tr.startsWith('V') ? tr : 'V1';
       this.el.extraVideoInput.click();
     });
     this.el.btnAddAudioClip?.addEventListener('click', () => {
@@ -747,8 +751,7 @@ class FlitsCutApp {
         await this.loadVideoBlob(file);
         return;
       }
-      await this.multiTrack.addMediaFile(file, this.pendingTrackTarget, this.timelineTime);
-      this.needsRender = true;
+      await this._appendVideoClip(file, this.pendingTrackTarget);
     });
     this.el.extraAudioInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
@@ -927,6 +930,13 @@ class FlitsCutApp {
       if (e.target.files && e.target.files[0]) {
         const file = e.target.files[0];
         e.target.value = '';
+        if (this.hasVideo && !this.pendingAutoClip) {
+          const append = confirm('Wil je dit nieuwe stukje achter de huidige video toevoegen?\n\nOK = Toevoegen (behoudt huidige video)\nAnnuleren = Huidige video vervangen');
+          if (append) {
+            await this._appendVideoClip(file, 'V1');
+            return;
+          }
+        }
         await this.loadVideoBlob(file);
         if (this.pendingAutoClip && this.hasVideo) {
           this.pendingAutoClip = false;
@@ -1092,6 +1102,17 @@ class FlitsCutApp {
     });
 
     window.addEventListener('resize', () => this._drawWaveform());
+  }
+
+  async _appendVideoClip(file, trackId = 'V1') {
+    const targetTrack = (trackId === 'V2' || trackId === 'V3') ? trackId : 'V1';
+    const clipsOnTrack = this.multiTrack.clips.filter((c) => c.trackId === targetTrack);
+    const lastEnd = clipsOnTrack.reduce((max, c) => Math.max(max, c.timelineStart + c.duration), 0);
+    const insertAt = targetTrack === 'V1'
+      ? Math.max(lastEnd, this.duration || 0)
+      : (this.timelineTime > 0 ? this.timelineTime : lastEnd);
+    await this.multiTrack.addMediaFile(file, targetTrack, insertAt);
+    this.needsRender = true;
   }
 
   async loadVideoBlob(blob) {
@@ -1871,7 +1892,7 @@ class FlitsCutApp {
         if (activeClip && activeClip.mediaEl && activeClip.mediaEl.readyState >= 2) {
           const targetOffset = activeClip.sourceStart + (this.timelineTime - activeClip.timelineStart);
           if (this.mtPlaying) {
-            if (activeClip.mediaEl.paused) activeClip.mediaEl.play().catch(() => {});
+            if (activeClip.mediaEl.paused) activeClip.mediaEl.play().catch(() => { });
             if (Math.abs(activeClip.mediaEl.currentTime - targetOffset) > 0.22 && !activeClip.mediaEl.seeking) {
               activeClip.mediaEl.currentTime = Math.max(0, Math.min(activeClip.mediaDuration - 0.05, targetOffset));
             }
@@ -2164,8 +2185,9 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.2').then((reg) => {
-      reg.update().catch(() => {});
-    }).catch(() => {});
-  }
+    navigator.serviceWorker.register('./sw.js?v=2.0.1').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=2.0.3').then((reg) => {
+        reg.update().catch(() => { });
+      }).catch(() => { });
+    }
 });

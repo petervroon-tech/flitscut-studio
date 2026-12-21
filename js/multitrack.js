@@ -142,6 +142,7 @@ export class MultiTrackManager {
     mediaEl.src = mediaUrl;
     mediaEl.preload = 'auto';
     mediaEl.playsInline = true;
+    mediaEl.setAttribute('webkit-playsinline', '');
     if (!isAudio) mediaEl.muted = false;
 
     const mediaDuration = await new Promise((resolve) => {
