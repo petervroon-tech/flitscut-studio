@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.2';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.2';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.2';
-import { MultiTrackManager } from './multitrack.js?v=2.2.2';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.3';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.3';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.3';
+import { MultiTrackManager } from './multitrack.js?v=2.2.3';
 
 const PRESETS = {
   flitsend: {
@@ -1170,7 +1170,7 @@ class FlitsCutApp {
     if (added && added.mediaEl && added.type === 'video') {
       try {
         added.mediaEl.currentTime = 0.01;
-      } catch (_) {}
+      } catch (_) { }
     }
     if (wasPlaying) {
       this.mtPlaying = true;
@@ -1287,7 +1287,7 @@ class FlitsCutApp {
         const activeNow = this.multiTrack.getActiveVideoClipAt(this.timelineTime);
         for (const c of this.multiTrack.clips) {
           if (!c.isMainVideo && c.mediaEl && c !== activeNow) {
-            c.mediaEl.play().then(() => { c.mediaEl.pause(); }).catch(() => {});
+            c.mediaEl.play().then(() => { c.mediaEl.pause(); }).catch(() => { });
           }
         }
         this.mtPlaying = true;
@@ -2290,7 +2290,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.2.2').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.2.3').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }

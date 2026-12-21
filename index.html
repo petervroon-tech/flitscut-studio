@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.2.2" />
+  <link rel="stylesheet" href="styles.css?v=2.2.3" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.2.2</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.2.3</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -368,21 +368,6 @@
 
             <div class="control-group">
               <div class="control-label">
-                <span>Overgang (LumaFusion Stijl)</span>
-              </div>
-              <div class="aspect-grid">
-                <button class="chip active" data-transtype="0">✨ Cross Dissolve</button>
-                <button class="chip" data-transtype="1">⬛ Dip to Black</button>
-                <button class="chip" data-transtype="2">⬜ Dip to White</button>
-                <button class="chip" data-transtype="3">⬅️ Slide Links</button>
-                <button class="chip" data-transtype="4">➡️ Wipe Rechts</button>
-                <button class="chip" data-transtype="5">🔍 Zoom In</button>
-                <button class="chip" data-transtype="6">🔀 Crossover</button>
-              </div>
-            </div>
-
-            <div class="control-group">
-              <div class="control-label">
                 <span>Vrije Totale Lengte (sec)</span>
                 <div style="display:flex; align-items:center; gap:6px;">
                   <input id="highlightTotalNumber" type="number" min="3" max="3600" step="1" value="30"
@@ -547,16 +532,6 @@
             Video Clip</button>
           <button id="btnAddAudioClip" class="btn btn-secondary btn-sm" title="Voeg muziek of audio toe op A2/A3">🎵 +
             Muziek/Audio</button>
-          <div class="trans-bar" style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-            <span class="label-muted" style="font-size:11px;">Overgang:</span>
-            <button class="chip active" data-transtype="0" title="Cross Dissolve">✨ Dissolve</button>
-            <button class="chip" data-transtype="1" title="Dip to Black">⬛ Zwart</button>
-            <button class="chip" data-transtype="2" title="Dip to White">⬜ Wit</button>
-            <button class="chip" data-transtype="3" title="Slide Links">⬅️ Slide</button>
-            <button class="chip" data-transtype="4" title="Wipe Rechts">➡️ Wipe</button>
-            <button class="chip" data-transtype="5" title="Zoom In">🔍 Zoom</button>
-            <button class="chip" data-transtype="6" title="Crossover (LumaFusion)">🔀 Crossover</button>
-          </div>
           <input id="extraVideoInput" type="file" accept="video/*" hidden />
           <input id="extraAudioInput" type="file" accept="audio/*" hidden />
         </div>
@@ -587,7 +562,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.2.2 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.2.3 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -739,7 +714,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.2.2"></script>
+  <script type="module" src="js/app.js?v=2.2.3"></script>
 </body>
 
 </html>

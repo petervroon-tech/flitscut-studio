@@ -54,8 +54,6 @@ uniform float u_bloom;            // 0..1
 uniform float u_compare;          // 0 or 1
 uniform float u_splitX;           // 0..1
 uniform vec2 u_cropScale;         // cover-crop UV scale for social aspect ratios
-uniform float u_crossfade;        // 0..1 (outgoing frame blend for smooth cuts)
-uniform int u_transType;          // 0: Dissolve, 1: DipBlack, 2: DipWhite, 3: SlideLeft, 4: WipeRight, 5: ZoomIn, 6: Crossover
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -190,112 +188,7 @@ void main() {
     col = mix(col, vec3(1.0), clamp(flash * 0.22, 0.0, 0.6));
   }
 
-  // 9. Pro LumaFusion-style Transitions (c = 1.0 outgoing -> 0.0 incoming)
-  if (u_crossfade > 0.005 && u_hasPrevFrame > 0.5) {
-    float c = clamp(u_crossfade, 0.0, 1.0);
-    float prog = clamp(1.0 - c, 0.0, 1.0); // 0 -> 1
-    // Quartic ease-in-out for snappy, silky-smooth glide
-    float ease = prog < 0.5
-      ? 8.0 * prog * prog * prog * prog
-      : 1.0 - pow(-2.0 * prog + 2.0, 4.0) * 0.5;
-    float mid = sin(ease * 3.14159265); // 0 -> 1 -> 0 velocity peak
-    vec2 prevBase = vec2(v_uv.x, 1.0 - v_uv.y);
-
-    if (u_transType == 1) {
-      // Dip to Black (snappy curve)
-      vec3 prev = texture(u_prevTex, prevBase).rgb;
-      if (ease < 0.5) {
-        col = prev * (1.0 - ease * 2.0);
-      } else {
-        col = col * ((ease - 0.5) * 2.0);
-      }
-    } else if (u_transType == 2) {
-      // Dip to White / Flash
-      vec3 prev = texture(u_prevTex, prevBase).rgb;
-      if (ease < 0.5) {
-        col = mix(prev, vec3(1.0), ease * 2.0);
-      } else {
-        col = mix(vec3(1.0), col, (ease - 0.5) * 2.0);
-      }
-    } else if (u_transType == 3) {
-      // Slide Left with directional motion blur
-      float blurAmt = mid * 0.022;
-      if (v_uv.x < 1.0 - ease) {
-        vec2 pUv = vec2(v_uv.x + ease, prevBase.y);
-        col = (
-          texture(u_prevTex, clamp(pUv - vec2(blurAmt, 0.0), 0.001, 0.999)).rgb +
-          texture(u_prevTex, clamp(pUv, 0.001, 0.999)).rgb +
-          texture(u_prevTex, clamp(pUv + vec2(blurAmt, 0.0), 0.001, 0.999)).rgb
-        ) / 3.0;
-      } else {
-        vec2 sUv = (vec2(v_uv.x - (1.0 - ease), v_uv.y) - 0.5) * u_cropScale + 0.5;
-        col = (
-          texture(u_videoTex, clamp(sUv - vec2(blurAmt, 0.0), 0.001, 0.999)).rgb +
-          texture(u_videoTex, clamp(sUv, 0.001, 0.999)).rgb +
-          texture(u_videoTex, clamp(sUv + vec2(blurAmt, 0.0), 0.001, 0.999)).rgb
-        ) / 3.0;
-      }
-    } else if (u_transType == 4) {
-      // Wipe Right (crisp feathered edge)
-      float mask = smoothstep(ease - 0.025, ease + 0.025, v_uv.x);
-      vec3 prev = texture(u_prevTex, prevBase).rgb;
-      col = mix(col, prev, mask);
-    } else if (u_transType == 5) {
-      // Zoom In Whip (radial motion blur + fast glide)
-      float zOut = 1.0 + ease * 0.55;
-      float zIn = mix(0.75, 1.0, ease);
-      vec2 prevUv = (prevBase - 0.5) / zOut + 0.5;
-      vec2 inUv = (baseUv - 0.5) / zIn + 0.5;
-      vec2 dirOut = (prevBase - 0.5) * (mid * 0.03);
-      vec2 dirIn = (baseUv - 0.5) * (mid * 0.03);
-      vec3 prev = (
-        texture(u_prevTex, clamp(prevUv - dirOut, 0.001, 0.999)).rgb +
-        texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb +
-        texture(u_prevTex, clamp(prevUv + dirOut, 0.001, 0.999)).rgb
-      ) / 3.0;
-      vec3 nextCol = (
-        texture(u_videoTex, clamp(inUv - dirIn, 0.001, 0.999)).rgb +
-        texture(u_videoTex, clamp(inUv, 0.001, 0.999)).rgb +
-        texture(u_videoTex, clamp(inUv + dirIn, 0.001, 0.999)).rgb
-      ) / 3.0;
-      col = mix(prev, nextCol, ease);
-    } else if (u_transType == 6) {
-      // 6: LumaFusion Crossover (silky whip-glide + depth scale + directional motion blur)
-      float scaleOut = mix(1.0, 0.86, ease);
-      float scaleIn = mix(0.86, 1.0, ease);
-      float shift = 0.65;
-      vec2 prevUv = (prevBase - 0.5) / scaleOut + 0.5 + vec2(ease * shift, 0.0);
-      vec2 inUv = (baseUv - 0.5) / scaleIn + 0.5 - vec2((1.0 - ease) * shift, 0.0);
-
-      float blur = mid * 0.026;
-      vec3 prev = (
-        texture(u_prevTex, clamp(prevUv - vec2(blur, 0.0), 0.001, 0.999)).rgb +
-        texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb +
-        texture(u_prevTex, clamp(prevUv + vec2(blur, 0.0), 0.001, 0.999)).rgb
-      ) / 3.0;
-      vec3 nextCol = (
-        texture(u_videoTex, clamp(inUv - vec2(blur, 0.0), 0.001, 0.999)).rgb +
-        texture(u_videoTex, clamp(inUv, 0.001, 0.999)).rgb +
-        texture(u_videoTex, clamp(inUv + vec2(blur, 0.0), 0.001, 0.999)).rgb
-      ) / 3.0;
-
-      // Softly fade out-of-bounds edges instead of smearing border pixels
-      float prevInBounds = step(0.0, prevUv.x) * step(prevUv.x, 1.0);
-      float nextInBounds = step(0.0, inUv.x) * step(inUv.x, 1.0);
-      prev *= mix(0.25, 1.0, prevInBounds);
-      nextCol *= mix(0.25, 1.0, nextInBounds);
-
-      col = mix(prev, nextCol, ease) + vec3(mid * 0.07);
-    } else {
-      // 0: Silky Cross Dissolve
-      float glideScale = 1.0 + ease * 0.05;
-      vec2 prevUv = (prevBase - 0.5) / glideScale + 0.5;
-      vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
-      col = mix(prev, col, ease);
-    }
-  }
-
-  // 10. CapCut Social Overlay (Captions + Progress Bar)
+  // 9. CapCut Social Overlay (Captions + Progress Bar)
   if (u_hasOverlay > 0.5) {
     vec4 ov = texture(u_overlayTex, v_uv);
     col = mix(col, ov.rgb, ov.a);
@@ -375,7 +268,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
-      'u_compare', 'u_splitX', 'u_cropScale', 'u_crossfade', 'u_transType'
+      'u_compare', 'u_splitX', 'u_cropScale'
     ];
     this.uniforms = {};
     for (const n of names) {
@@ -448,8 +341,6 @@ export class WebGLVideoProcessor {
     gl.uniform1f(this.uniforms.u_splitX, params.splitX);
     const crop = params.cropScale || [1.0, 1.0];
     gl.uniform2f(this.uniforms.u_cropScale, crop[0], crop[1]);
-    gl.uniform1f(this.uniforms.u_crossfade, crossfade);
-    gl.uniform1i(this.uniforms.u_transType, params.transType || 0);
 
     if (overlayCanvas) {
       gl.activeTexture(gl.TEXTURE2);
