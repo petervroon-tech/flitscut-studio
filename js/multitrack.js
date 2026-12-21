@@ -323,6 +323,29 @@ export class MultiTrackManager {
     this.render();
   }
 
+  applyTransitionAt(clientX, transType) {
+    const lanesInner = this.container.querySelector('.mt-lanes-inner');
+    if (!lanesInner) return null;
+    const rect = lanesInner.getBoundingClientRect();
+    const dropTime = Math.max(0, (clientX - rect.left) / this.zoomPxPerSec);
+    const candidates = this.clips.filter((c) => c.type === 'video' && c.timelineStart > 0.05);
+    if (candidates.length === 0) return null;
+
+    let best = candidates[0];
+    let bestDist = Math.abs(best.timelineStart - dropTime);
+    for (const c of candidates) {
+      const d = Math.abs(c.timelineStart - dropTime);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    best.transitionIn = transType;
+    this.selectedClipId = best.id;
+    this.render();
+    return best;
+  }
+
   render() {
     if (!this.container) return;
     const totalDur = Math.max(15, this.getTotalDuration() + 5);
@@ -357,6 +380,7 @@ export class MultiTrackManager {
     }
     html += '</div>';
 
+    const transIcons = ['✨', '⬛', '⬜', '⬅️', '➡️', '🔍'];
     // 6 Track Lanes
     for (const tr of this.tracks) {
       const trackClips = this.clips.filter((c) => c.trackId === tr.id);
@@ -371,6 +395,10 @@ export class MultiTrackManager {
             <span class="mt-clip-label">${c.name} (${c.duration.toFixed(1)}s)</span>
             <div class="mt-trim-handle right" data-trim="right" data-clip-id="${c.id}"></div>
           </div>`;
+        if (tr.type === 'video' && c.timelineStart > 0.05) {
+          const icon = transIcons[c.transitionIn ?? 0] || '✨';
+          html += `<div class="mt-trans-badge" data-clip-id="${c.id}" style="left:${left}px" title="Overgang naar deze clip">${icon}</div>`;
+        }
       }
       html += '</div>';
     }

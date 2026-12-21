@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.1.3';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.1.3';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.1.3';
-import { MultiTrackManager } from './multitrack.js?v=2.1.3';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.0';
+import { MultiTrackManager } from './multitrack.js?v=2.2.0';
 
 const PRESETS = {
   flitsend: {
@@ -566,6 +566,51 @@ class FlitsCutApp {
 
     document.querySelectorAll('.chip[data-transtype]').forEach((chip) => {
       chip.addEventListener('click', () => setTransType(chip.dataset.transtype));
+
+      // Pointer drag-and-drop from transition button onto timeline cut (Desktop + iPhone/iPad)
+      chip.addEventListener('pointerdown', (e) => {
+        const transType = parseInt(chip.dataset.transtype, 10) || 0;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let ghost = null;
+
+        const onMove = (ev) => {
+          const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+          if (!ghost && dist > 8) {
+            ghost = document.createElement('div');
+            ghost.className = 'drag-ghost';
+            ghost.textContent = chip.textContent.trim();
+            document.body.appendChild(ghost);
+            document.body.classList.add('dragging-transition');
+          }
+          if (ghost) {
+            ghost.style.left = `${ev.clientX}px`;
+            ghost.style.top = `${ev.clientY}px`;
+          }
+        };
+
+        const onUp = (ev) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          document.body.classList.remove('dragging-transition');
+          if (ghost) {
+            ghost.remove();
+            const overMt = this.el.multiTrackContainer?.contains(document.elementFromPoint(ev.clientX, ev.clientY));
+            const overSimple = this.el.timelineWrapper?.contains(document.elementFromPoint(ev.clientX, ev.clientY));
+            if (overMt) {
+              this.multiTrack.applyTransitionAt(ev.clientX, transType);
+              setTransType(transType);
+            } else if (overSimple) {
+              setTransType(transType);
+            }
+          }
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
     });
 
     this.el.timelineTransitionSelect?.addEventListener('change', (e) => {
@@ -1954,6 +1999,7 @@ class FlitsCutApp {
           if (activeClip.id !== this._lastRenderedClipId) {
             if (this._lastRenderedClipId !== null) {
               this._mtCrossfadeStart = now;
+              this._activeTransitionType = activeClip.transitionIn ?? this.state.transType;
             }
             this._lastRenderedClipId = activeClip.id;
           }
@@ -1983,7 +2029,10 @@ class FlitsCutApp {
             this.state.keepPrevFrame = true;
             const impulse = this._computeImpulse(this.timelineTime);
             const overlay = this._renderSocialOverlay(this.timelineTime);
-            this.glProcessor.render(activeClip.mediaEl, this.state, this.timelineTime, impulse, crossfade, overlay);
+            const renderParams = (crossfade > 0.005 && this._activeTransitionType !== undefined)
+              ? { ...this.state, transType: this._activeTransitionType }
+              : this.state;
+            this.glProcessor.render(activeClip.mediaEl, renderParams, this.timelineTime, impulse, crossfade, overlay);
           }
         }
         requestAnimationFrame(tick);
@@ -2242,7 +2291,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.1.3').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.2.0').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
