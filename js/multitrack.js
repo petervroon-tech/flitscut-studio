@@ -143,7 +143,12 @@ export class MultiTrackManager {
     mediaEl.preload = 'auto';
     mediaEl.playsInline = true;
     mediaEl.setAttribute('webkit-playsinline', '');
-    if (!isAudio) mediaEl.muted = false;
+    if (!isAudio) {
+      mediaEl.muted = false;
+      // Attach off-screen (not display:none) so iOS Safari decodes frames for WebGL texImage2D
+      mediaEl.style.cssText = 'position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;';
+      document.body.appendChild(mediaEl);
+    }
 
     const mediaDuration = await new Promise((resolve) => {
       let resolved = false;
