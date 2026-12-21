@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.8';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.8';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.8';
-import { MultiTrackManager } from './multitrack.js?v=2.0.8';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.1.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.1.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.1.1';
+import { MultiTrackManager } from './multitrack.js?v=2.1.1';
 
 const PRESETS = {
   flitsend: {
@@ -1101,6 +1101,7 @@ class FlitsCutApp {
   }
 
   async _appendVideoClip(file, trackId = 'V1') {
+    const wasPlaying = !this.video.paused || this.mtPlaying;
     const targetTrack = (trackId === 'V2' || trackId === 'V3') ? trackId : 'V1';
     const clipsOnTrack = this.multiTrack.clips.filter((c) => c.trackId === targetTrack);
     const lastEnd = clipsOnTrack.reduce((max, c) => Math.max(max, c.timelineStart + c.duration), 0);
@@ -1108,7 +1109,17 @@ class FlitsCutApp {
     const insertAt = clipsOnTrack.length > 0
       ? lastEnd
       : (targetTrack === 'V1' ? 0 : (this.timelineTime > 0 ? this.timelineTime : 0));
-    await this.multiTrack.addMediaFile(file, targetTrack, insertAt);
+    const added = await this.multiTrack.addMediaFile(file, targetTrack, insertAt);
+    if (added && added.mediaEl && added.type === 'video') {
+      try {
+        added.mediaEl.currentTime = 0.01;
+      } catch (_) {}
+    }
+    if (wasPlaying) {
+      this.mtPlaying = true;
+      this._lastTickTime = performance.now();
+      this.el.btnPlayPause.textContent = '⏸';
+    }
     this.needsRender = true;
   }
 
@@ -1215,6 +1226,13 @@ class FlitsCutApp {
       if (!this.mtPlaying) {
         const totalDur = this.multiTrack.getTotalDuration();
         if (this.timelineTime >= totalDur - 0.05) this.timelineTime = 0;
+        // Unlock all extra video/audio elements inside user gesture for iOS Safari
+        const activeNow = this.multiTrack.getActiveVideoClipAt(this.timelineTime);
+        for (const c of this.multiTrack.clips) {
+          if (!c.isMainVideo && c.mediaEl && c !== activeNow) {
+            c.mediaEl.play().then(() => { c.mediaEl.pause(); }).catch(() => {});
+          }
+        }
         this.mtPlaying = true;
         this._lastTickTime = performance.now();
         this.el.btnPlayPause.textContent = '⏸';
@@ -1904,8 +1922,11 @@ class FlitsCutApp {
         if (activeClip && activeClip.mediaEl && activeClip.mediaEl.readyState >= 2) {
           const targetOffset = activeClip.sourceStart + (this.timelineTime - activeClip.timelineStart);
           if (this.mtPlaying) {
-            if (activeClip.mediaEl.paused) activeClip.mediaEl.play().catch(() => { });
-            if (Math.abs(activeClip.mediaEl.currentTime - targetOffset) > 0.22 && !activeClip.mediaEl.seeking) {
+            activeClip.mediaEl.playbackRate = this.state.playbackSpeed;
+            if (activeClip.mediaEl.paused) {
+              activeClip.mediaEl.play().catch(() => { });
+            } else if (Math.abs(activeClip.mediaEl.currentTime - targetOffset) > 0.85 && !activeClip.mediaEl.seeking) {
+              // Only resync if drift is large (>0.85s) so we never cause micro-seeks/blinking
               activeClip.mediaEl.currentTime = Math.max(0, Math.min(activeClip.mediaDuration - 0.05, targetOffset));
             }
           } else if (!activeClip.mediaEl.paused) {
@@ -1926,32 +1947,32 @@ class FlitsCutApp {
           }
 
           let crossfade = 0;
-          if (activeClip.mediaEl.seeking) {
-            crossfade = 1.0;
-          } else if (this._mtCrossfadeStart > 0) {
+          if (this._mtCrossfadeStart > 0) {
             const elapsed = (now - this._mtCrossfadeStart) / 1000;
-            if (elapsed < 0.55) {
-              crossfade = 0.5 * (1 + Math.cos(Math.PI * (elapsed / 0.55)));
+            if (elapsed < 0.45) {
+              crossfade = 0.5 * (1 + Math.cos(Math.PI * (elapsed / 0.45)));
             } else {
               this._mtCrossfadeStart = 0;
             }
           }
 
-          // Ensure any imported clip fills the canvas centered without distortion
-          const cw = this.canvas.width || 1280;
-          const ch = this.canvas.height || 720;
-          const vw = activeClip.mediaEl.videoWidth || cw;
-          const vh = activeClip.mediaEl.videoHeight || ch;
-          const srcAspect = vw / Math.max(1, vh);
-          const dstAspect = cw / Math.max(1, ch);
-          this.state.cropScale = srcAspect > dstAspect
-            ? [dstAspect / srcAspect, 1.0]
-            : [1.0, srcAspect / dstAspect];
+          // Skip rendering while actively seeking so preserveDrawingBuffer holds the crisp frame without blinking
+          if (!activeClip.mediaEl.seeking) {
+            const cw = this.canvas.width || 1280;
+            const ch = this.canvas.height || 720;
+            const vw = activeClip.mediaEl.videoWidth || cw;
+            const vh = activeClip.mediaEl.videoHeight || ch;
+            const srcAspect = vw / Math.max(1, vh);
+            const dstAspect = cw / Math.max(1, ch);
+            this.state.cropScale = srcAspect > dstAspect
+              ? [dstAspect / srcAspect, 1.0]
+              : [1.0, srcAspect / dstAspect];
 
-          this.state.keepPrevFrame = true;
-          const impulse = this._computeImpulse(this.timelineTime);
-          const overlay = this._renderSocialOverlay(this.timelineTime);
-          this.glProcessor.render(activeClip.mediaEl, this.state, this.timelineTime, impulse, crossfade, overlay);
+            this.state.keepPrevFrame = true;
+            const impulse = this._computeImpulse(this.timelineTime);
+            const overlay = this._renderSocialOverlay(this.timelineTime);
+            this.glProcessor.render(activeClip.mediaEl, this.state, this.timelineTime, impulse, crossfade, overlay);
+          }
         }
         requestAnimationFrame(tick);
         return;
@@ -2209,8 +2230,8 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.8').then((reg) => {
-      reg.update().catch(() => {});
-    }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=2.1.1').then((reg) => {
+      reg.update().catch(() => { });
+    }).catch(() => { });
   }
 });
