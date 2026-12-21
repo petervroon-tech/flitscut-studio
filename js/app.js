@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.1';
-import { MultiTrackManager } from './multitrack.js?v=2.2.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.2';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.2';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.2';
+import { MultiTrackManager } from './multitrack.js?v=2.2.2';
 
 const PRESETS = {
   flitsend: {
@@ -1422,11 +1422,10 @@ class FlitsCutApp {
     // Hold outgoing frame while seeking so there is zero jump or black/stale frame
     if (this.video.seeking) return 1.0;
     const dt = time - seg.start;
-    const fadeDur = 0.55;
+    const fadeDur = 0.30;
     if (dt >= 0 && dt < fadeDur) {
       const p = dt / fadeDur;
-      // Silky cosine ease-in-out from 1.0 (outgoing frame) -> 0.0 (incoming frame)
-      return 0.5 * (1 + Math.cos(Math.PI * p));
+      return 1.0 - p;
     }
     return 0;
   }
@@ -2007,8 +2006,8 @@ class FlitsCutApp {
           let crossfade = 0;
           if (this._mtCrossfadeStart > 0) {
             const elapsed = (now - this._mtCrossfadeStart) / 1000;
-            if (elapsed < 0.45) {
-              crossfade = 0.5 * (1 + Math.cos(Math.PI * (elapsed / 0.45)));
+            if (elapsed < 0.30) {
+              crossfade = 1.0 - (elapsed / 0.30);
             } else {
               this._mtCrossfadeStart = 0;
             }
@@ -2291,7 +2290,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.2.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.2.2').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
