@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.0.7" />
+  <link rel="stylesheet" href="styles.css?v=2.0.8" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.0.7</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.0.8</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -57,8 +57,8 @@
           <input id="fileInput" type="file" accept="video/*" hidden />
         </label>
         <button id="btnAutoFullTop" class="btn btn-flash btn-sm"
-          title="AI kiest zelfstandig de beste momenten en maakt een spetterende clip">
-          🤖✨ AI Spetterende Clip
+          title="Kiest zelfstandig de beste momenten en maakt een spetterende clip">
+          ✨ Auto Spetterende Clip
         </button>
         <button id="btnExport" class="btn btn-primary" disabled>
           ⬇ Exporteren
@@ -97,7 +97,7 @@
             <p>Geschikt voor MP4, MOV en WebM op desktop, iPad en iPhone.</p>
             <div class="empty-actions">
               <label for="fileInput" class="btn btn-primary file-btn">📁 Video Openen</label>
-              <button id="btnAutoFullEmpty" class="btn btn-flash">🤖✨ AI: Maak Spetterende Clip</button>
+              <button id="btnAutoFullEmpty" class="btn btn-flash">✨ Auto: Maak Spetterende Clip</button>
             </div>
           </div>
           <div id="exportOverlay" class="export-overlay" style="display:none;">
@@ -349,7 +349,7 @@
           <div class="panel-section">
             <div class="section-title">
               <h3>CapCut Smart Auto-Montage</h3>
-              <span class="hint">AI/Actie Scan</span>
+              <span class="hint">Slimme Scan</span>
             </div>
             <p class="help-text">Analyseert beweging, scherpte, belichting &amp; audio-pieken en monteert automatisch
               een strakke social-clip.</p>
@@ -418,7 +418,7 @@
 
             <div class="control-group">
               <div class="control-label">
-                <span>🎵 Muziek bij AI Clip</span>
+                <span>🎵 Muziek bij Auto Clip</span>
                 <span class="val" id="musicFileLabel">Geen muziek</span>
               </div>
               <div class="aspect-grid" id="musicModeGrid">
@@ -441,7 +441,7 @@
             </div>
 
             <button id="btnAutoFullPanel" class="btn btn-flash">
-              🤖✨ AI: Maak Spetterende Clip
+              ✨ Auto: Maak Spetterende Clip
             </button>
             <button id="btnAutoHighlights" class="btn btn-primary" disabled>
               ✨ Genereer Social Clip
@@ -576,7 +576,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.0.7 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.0.8 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -668,16 +668,16 @@
         <div class="control-group"
           style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
           <div class="control-label" style="margin-bottom:6px;">
-            <span>🎵 Muziek toevoegen aan deze AI clip?</span>
+            <span>🎵 Muziek toevoegen aan deze Auto Clip?</span>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <select id="approvalMusicSelect"
               style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:13px;">
               <option value="none">🔇 Geen muziek (alleen origineel geluid)</option>
-              <option value="house">🎧 AI Beat: Festival House (126 BPM)</option>
-              <option value="trap">🔥 AI Beat: Dark Trap (138 BPM)</option>
-              <option value="concert">🎸 AI Beat: Live Energy (120 BPM)</option>
-              <option value="lofi">🌅 AI Beat: Chill Lo-Fi (85 BPM)</option>
+              <option value="house">🎧 Synth Beat: Festival House (126 BPM)</option>
+              <option value="trap">🔥 Synth Beat: Dark Trap (138 BPM)</option>
+              <option value="concert">🎸 Synth Beat: Live Energy (120 BPM)</option>
+              <option value="lofi">🌅 Synth Beat: Chill Lo-Fi (85 BPM)</option>
               <option value="custom">📁 Eigen muziekbestand...</option>
             </select>
             <button id="approvalMusicFileBtn" class="btn btn-secondary btn-sm" style="display:none;">Kies
@@ -728,7 +728,7 @@
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous"
     style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=2.0.7"></script>
+  <script type="module" src="js/app.js?v=2.0.8"></script>
 </body>
 
 </html>

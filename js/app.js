@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.7';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.7';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.7';
-import { MultiTrackManager } from './multitrack.js?v=2.0.7';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.8';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.8';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.8';
+import { MultiTrackManager } from './multitrack.js?v=2.0.8';
 
 const PRESETS = {
   flitsend: {
@@ -1501,8 +1501,8 @@ class FlitsCutApp {
     this.el.btnAutoFullTop.disabled = true;
     this.el.btnAutoFullPanel.disabled = true;
     if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = true;
-    this.el.btnAutoFullTop.textContent = '⏳ AI Bezig...';
-    this.el.btnAutoFullPanel.textContent = '⏳ AI maakt spetterende clip...';
+    this.el.btnAutoFullTop.textContent = '⏳ Bezig...';
+    this.el.btnAutoFullPanel.textContent = '⏳ Maakt spetterende clip...';
 
     try {
       // 1. Apply @Vroonphoto Aftermovie settings (or saved personal style)
@@ -1545,8 +1545,8 @@ class FlitsCutApp {
       this.el.btnAutoFullTop.disabled = false;
       this.el.btnAutoFullPanel.disabled = false;
       if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = false;
-      this.el.btnAutoFullTop.textContent = '🤖✨ AI Spetterende Clip';
-      this.el.btnAutoFullPanel.textContent = '🤖✨ AI: Maak Spetterende Clip';
+      this.el.btnAutoFullTop.textContent = '✨ Auto Spetterende Clip';
+      this.el.btnAutoFullPanel.textContent = '✨ Auto: Maak Spetterende Clip';
     }
   }
 
@@ -1554,7 +1554,7 @@ class FlitsCutApp {
     if (!this.hasVideo) return;
     this.video.pause();
     this.el.btnAutoHighlights.disabled = true;
-    this.el.btnAutoHighlights.textContent = '⏳ CapCut AI analyse...';
+    this.el.btnAutoHighlights.textContent = '⏳ Slimme scan bezig...';
     this.el.highlightStatus.style.display = 'block';
     this.el.highlightStatus.textContent = 'Scannen op mensen, kleuren, expressie & emotie...';
 
@@ -1689,7 +1689,7 @@ class FlitsCutApp {
       this.highlightSegments = chosen;
       this.activeSegmentIndex = 0;
       this.timelineTime = 0;
-      this.multiTrack.setAISegmentsOnV1(chosen, this.video, this.duration, 'AI Scène');
+      this.multiTrack.setAISegmentsOnV1(chosen, this.video, this.duration, 'Auto Scène');
 
       // Place a flashy impact marker at each highlight cut!
       this.flashMarkers = chosen.map((s) => s.start);
@@ -2209,7 +2209,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.7').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.8').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
