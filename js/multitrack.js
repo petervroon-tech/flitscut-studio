@@ -146,9 +146,17 @@ export class MultiTrackManager {
     if (!isAudio) mediaEl.muted = false;
 
     const mediaDuration = await new Promise((resolve) => {
-      const done = () => resolve(Math.max(0.5, mediaEl.duration || 5));
-      mediaEl.addEventListener('loadedmetadata', done, { once: true });
-      mediaEl.addEventListener('error', () => resolve(5), { once: true });
+      let resolved = false;
+      const done = () => {
+        if (resolved) return;
+        resolved = true;
+        resolve(Math.max(0.5, mediaEl.duration || 5));
+      };
+      mediaEl.addEventListener('loadeddata', done, { once: true });
+      mediaEl.addEventListener('loadedmetadata', () => {
+        setTimeout(done, 400);
+      }, { once: true });
+      mediaEl.addEventListener('error', done, { once: true });
       mediaEl.load();
     });
 

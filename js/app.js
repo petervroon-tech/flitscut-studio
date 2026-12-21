@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.6';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.6';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.6';
-import { MultiTrackManager } from './multitrack.js?v=2.0.6';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.7';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.7';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.7';
+import { MultiTrackManager } from './multitrack.js?v=2.0.7';
 
 const PRESETS = {
   flitsend: {
@@ -1104,9 +1104,10 @@ class FlitsCutApp {
     const targetTrack = (trackId === 'V2' || trackId === 'V3') ? trackId : 'V1';
     const clipsOnTrack = this.multiTrack.clips.filter((c) => c.trackId === targetTrack);
     const lastEnd = clipsOnTrack.reduce((max, c) => Math.max(max, c.timelineStart + c.duration), 0);
-    const insertAt = targetTrack === 'V1'
-      ? Math.max(lastEnd, this.duration || 0)
-      : (this.timelineTime > 0 ? this.timelineTime : lastEnd);
+    // Always stitch seamlessly right after the last clip on the track (never leave a black gap!)
+    const insertAt = clipsOnTrack.length > 0
+      ? lastEnd
+      : (targetTrack === 'V1' ? 0 : (this.timelineTime > 0 ? this.timelineTime : 0));
     await this.multiTrack.addMediaFile(file, targetTrack, insertAt);
     this.needsRender = true;
   }
@@ -1886,6 +1887,20 @@ class FlitsCutApp {
         this.multiTrack.syncAudioClipsAt(this.timelineTime, this.mtPlaying);
 
         const activeClip = this.multiTrack.getActiveVideoClipAt(this.timelineTime);
+        if (!activeClip && this.mtPlaying) {
+          // Skip any black gap automatically by jumping to the next video clip
+          const nextClip = this.multiTrack.clips
+            .filter((c) => c.type === 'video' && c.timelineStart > this.timelineTime)
+            .sort((a, b) => a.timelineStart - b.timelineStart)[0];
+          if (nextClip) {
+            this.timelineTime = nextClip.timelineStart;
+          } else if (this.state.loop) {
+            this.timelineTime = 0;
+          } else {
+            this.mtPlaying = false;
+            this.el.btnPlayPause.textContent = '▶';
+          }
+        }
         if (activeClip && activeClip.mediaEl && activeClip.mediaEl.readyState >= 2) {
           const targetOffset = activeClip.sourceStart + (this.timelineTime - activeClip.timelineStart);
           if (this.mtPlaying) {
@@ -2194,7 +2209,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.6').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.7').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
