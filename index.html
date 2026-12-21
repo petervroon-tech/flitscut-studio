@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.1.2" />
+  <link rel="stylesheet" href="styles.css?v=2.1.3" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.1.2</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.1.3</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -546,14 +546,15 @@
             Video Clip</button>
           <button id="btnAddAudioClip" class="btn btn-secondary btn-sm" title="Voeg muziek of audio toe op A2/A3">🎵 +
             Muziek/Audio</button>
-          <select id="timelineTransitionSelect" class="chip" title="Overgang tussen 2 clips (LumaFusion Stijl)">
-            <option value="0">✨ Overgang: Cross Dissolve</option>
-            <option value="1">⬛ Overgang: Dip to Black</option>
-            <option value="2">⬜ Overgang: Dip to White</option>
-            <option value="3">⬅️ Overgang: Slide Links</option>
-            <option value="4">➡️ Overgang: Wipe Rechts</option>
-            <option value="5">🔍 Overgang: Zoom In</option>
-          </select>
+          <div class="trans-bar" style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <span class="label-muted" style="font-size:11px;">Overgang:</span>
+            <button class="chip active" data-transtype="0" title="Cross Dissolve">✨ Dissolve</button>
+            <button class="chip" data-transtype="1" title="Dip to Black">⬛ Zwart</button>
+            <button class="chip" data-transtype="2" title="Dip to White">⬜ Wit</button>
+            <button class="chip" data-transtype="3" title="Slide Links">⬅️ Slide</button>
+            <button class="chip" data-transtype="4" title="Wipe Rechts">➡️ Wipe</button>
+            <button class="chip" data-transtype="5" title="Zoom In">🔍 Zoom</button>
+          </div>
           <input id="extraVideoInput" type="file" accept="video/*" hidden />
           <input id="extraAudioInput" type="file" accept="audio/*" hidden />
         </div>
@@ -584,7 +585,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.1.2 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.1.3 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -736,7 +737,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.1.2"></script>
+  <script type="module" src="js/app.js?v=2.1.3"></script>
 </body>
 
 </html>
