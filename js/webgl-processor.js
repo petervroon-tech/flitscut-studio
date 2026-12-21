@@ -55,7 +55,7 @@ uniform float u_compare;          // 0 or 1
 uniform float u_splitX;           // 0..1
 uniform vec2 u_cropScale;         // cover-crop UV scale for social aspect ratios
 uniform float u_crossfade;        // 0..1 (outgoing frame blend for smooth cuts)
-uniform int u_transType;          // 0: Dissolve, 1: DipBlack, 2: DipWhite, 3: SlideLeft, 4: WipeRight, 5: ZoomIn
+uniform int u_transType;          // 0: Dissolve, 1: DipBlack, 2: DipWhite, 3: SlideLeft, 4: WipeRight, 5: ZoomIn, 6: Crossover
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -234,6 +234,17 @@ void main() {
       vec2 prevUv = (prevBase - 0.5) / zOut + 0.5;
       vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
       col = mix(prev, col, p);
+    } else if (u_transType == 6) {
+      // 6: LumaFusion Crossover (3D depth perspective crossover swap)
+      float p = smoothstep(0.0, 1.0, prog);
+      float mid = sin(p * 3.14159265); // peaks at 1.0 at p=0.5
+      float scaleOut = mix(1.0, 0.78, p);
+      float scaleIn = mix(0.78, 1.0, p);
+      vec2 prevUv = (prevBase - 0.5) / scaleOut + 0.5 + vec2(p * 0.35, 0.0);
+      vec2 inUv = (baseUv - 0.5) / scaleIn + 0.5 - vec2((1.0 - p) * 0.35, 0.0);
+      vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
+      vec3 nextCol = texture(u_videoTex, clamp(inUv, 0.001, 0.999)).rgb;
+      col = mix(prev, nextCol, p) + vec3(mid * 0.08);
     } else {
       // 0: Silky Cross Dissolve
       float glideScale = 1.0 + (1.0 - c) * 0.045;

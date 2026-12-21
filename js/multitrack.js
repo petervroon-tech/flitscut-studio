@@ -380,7 +380,7 @@ export class MultiTrackManager {
     }
     html += '</div>';
 
-    const transIcons = ['✨', '⬛', '⬜', '⬅️', '➡️', '🔍'];
+    const transIcons = ['✨', '⬛', '⬜', '⬅️', '➡️', '🔍', '🔀'];
     // 6 Track Lanes
     for (const tr of this.tracks) {
       const trackClips = this.clips.filter((c) => c.trackId === tr.id);
