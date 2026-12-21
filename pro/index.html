@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VroonCut Pro" />
+  <meta name="theme-color" content="#1c1c1e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <title>VroonCut Pro — by @Vroonphoto</title>
+  <script>
+    // Versie-sturing: ?v=... omzeilt de Safari-cache (de knop ↻ gebruikt dit)
+    window.VC_BUILD = '1.0.2';
+    window.VC_V = new URLSearchParams(location.search).get('v') || window.VC_BUILD;
+    document.write('<link rel="stylesheet" href="css/pro.css?v=' + window.VC_V + '">');
+  </script>
+</head>
+<body>
+<div id="app">
+
+  <!-- Menubalk -->
+  <div id="menubar">
+    <div class="brand" id="brandBtn"><span class="logo">▶︎</span> VroonCut Pro</div>
+    <div id="menus"></div>
+    <div class="menubar-right"><span class="credit">by @Vroonphoto</span> <span class="ver" id="verTag">v1.0</span> <button id="btnReload" title="Vernieuw app (nieuwste versie ophalen)">↻</button></div>
+  </div>
+
+  <!-- Werkbalk -->
+  <div id="toolbar">
+    <div class="tb-group">
+      <button class="tb-btn" id="btnImport" title="Importeer media (⌘I)"><span class="ic">⤓</span><span class="lb">Importeer</span></button>
+      <button class="tb-btn" id="btnTogBrowser" title="Browser tonen/verbergen"><span class="ic">▤</span><span class="lb">Browser</span></button>
+    </div>
+    <div class="tb-tabs" id="panelTabs">
+      <button data-tab="media" class="on">Media</button>
+      <button data-tab="titles">Titels</button>
+      <button data-tab="gens">Generators</button>
+      <button data-tab="effects">Effecten</button>
+      <button data-tab="trans">Overgangen</button>
+    </div>
+    <div class="tb-title" id="projTitle">@Vroonphoto Project</div>
+    <div class="tb-group right">
+      <div class="meter" id="meter" title="Uitgangsniveau"><i></i></div>
+      <button class="tb-btn" id="btnTogInspector" title="Inspector (⌘4)"><span class="ic">☰</span><span class="lb">Inspector</span></button>
+      <button class="tb-btn share" id="btnShare" title="Delen / Exporteren (⌘E)"><span class="ic">⇪</span><span class="lb">Deel</span></button>
+    </div>
+  </div>
+
+  <!-- Bovenste deel: bibliotheek, browser, viewer, inspector -->
+  <div id="top">
+    <aside id="sidebar" class="panel">
+      <div class="panel-h">Bibliotheken</div>
+      <div class="side-list" id="sideList"></div>
+    </aside>
+
+    <section id="browserPanel" class="panel">
+      <div class="panel-h" id="browserHead">
+        <span id="browserTitle">Media</span>
+        <input id="browserSearch" type="search" placeholder="Zoeken" />
+      </div>
+      <div id="browserBody"></div>
+    </section>
+
+    <section id="viewerPanel" class="panel">
+      <div class="viewer-h">
+        <span id="viewerCtx">Project</span>
+        <span class="vh-mid" id="viewerName"></span>
+        <label class="vh-opt"><input type="checkbox" id="optSafe" /> Veilig kader</label>
+        <select id="viewerZoom" title="Weergave">
+          <option value="fit">Passend</option><option value="100">100%</option><option value="50">50%</option>
+        </select>
+      </div>
+      <div id="viewerStage">
+        <div id="canvasWrap"><canvas id="glCanvas" width="1280" height="720"></canvas><div id="safeZone"></div></div>
+        <div id="viewerEmpty"><div><div class="big">VroonCut Pro</div><div>Importeer media en sleep het naar de tijdlijn</div></div></div>
+      </div>
+      <div class="viewer-f">
+        <div class="vf-left"><span id="vfFormat"></span></div>
+        <div class="vf-center">
+          <button class="vbtn" id="tGoStart" title="Naar begin (Home)">⏮</button>
+          <button class="vbtn" id="tPrev" title="Vorig frame (←)">◂</button>
+          <button class="vbtn play" id="tPlay" title="Afspelen/Pauzeren (Spatie)">▶</button>
+          <button class="vbtn" id="tNext" title="Volgend frame (→)">▸</button>
+          <button class="vbtn" id="tGoEnd" title="Naar einde (End)">⏭</button>
+          <button class="vbtn toggle" id="tLoop" title="Herhalen (⌘L)">⟲</button>
+        </div>
+        <div class="vf-right"><span id="timecode">00:00:00:00</span></div>
+      </div>
+    </section>
+
+    <aside id="inspectorPanel" class="panel">
+      <div class="panel-h">
+        <span id="inspTitle">Inspector</span>
+      </div>
+      <div class="insp-tabs" id="inspTabs"></div>
+      <div id="inspectorBody"></div>
+    </aside>
+  </div>
+
+  <!-- Middenbalk: bewerkingsknoppen, gereedschappen, schakelaars -->
+  <div id="midbar">
+    <div class="mb-group">
+      <button class="mb-btn blue" id="eAppend" title="Toevoegen aan einde (E)">⤒ Voeg toe</button>
+      <button class="mb-btn blue" id="eInsert" title="Invoegen (W)">⎀ Voeg in</button>
+      <button class="mb-btn blue" id="eConnect" title="Verbinden (Q)">⤴ Verbind</button>
+      <button class="mb-btn blue" id="eOverwrite" title="Overschrijven (D)">⤓ Overschrijf</button>
+    </div>
+    <div class="mb-group tools" id="tools">
+      <button data-tool="select" class="on" title="Selecteren (A)">➤</button>
+      <button data-tool="trim" title="Trimmen (T)">⇔</button>
+      <button data-tool="range" title="Bereik (R)">▭</button>
+      <button data-tool="blade" title="Mes (B)">✂</button>
+      <button data-tool="zoom" title="Zoom (Z)">⌕</button>
+      <button data-tool="hand" title="Hand (H)">✋</button>
+    </div>
+    <div class="mb-group">
+      <button class="mb-btn" id="oSkim" title="Skimmen (S)">Skimmen</button>
+      <button class="mb-btn" id="oSnap" title="Uitlijnen (N)">Uitlijnen</button>
+      <button class="mb-btn" id="oUndo" title="Ongedaan maken (⌘Z)">↶</button>
+      <button class="mb-btn" id="oRedo" title="Opnieuw (⇧⌘Z)">↷</button>
+    </div>
+    <div class="mb-group right">
+      <span class="mb-dur" id="tlDur">0:00.0</span>
+      <button class="mb-btn" id="zOut" title="Uitzoomen (⌘−)">−</button>
+      <input type="range" id="zoomSlider" min="0" max="100" value="45" />
+      <button class="mb-btn" id="zIn" title="Inzoomen (⌘+)">+</button>
+      <button class="mb-btn" id="zFit" title="Passend (⇧Z)">Passend</button>
+    </div>
+  </div>
+
+  <!-- Tijdlijn -->
+  <section id="timelinePanel" class="panel">
+    <div id="splitter" title="Sleep om de hoogte aan te passen"></div>
+    <div id="tlScroll"><div id="tlContent"></div></div>
+  </section>
+</div>
+
+<div id="drawerBack"></div>
+<div id="modalRoot"></div>
+<div id="toast"></div>
+<div id="dragGhost"></div>
+<div id="vcPool"></div>
+<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.mov,.mp4,.m4v,.webm,.mp3,.wav,.m4a,.aac,.heic,.jpg,.jpeg,.png" hidden />
+
+<!-- Startscherm -->
+<div id="splash">
+  <div class="splash-card">
+    <div class="splash-logo">▶︎</div>
+    <h1>VroonCut Pro</h1>
+    <p class="splash-by">Professionele videobewerker door <b>@Vroonphoto</b></p>
+    <p class="splash-sub">Magnetische tijdlijn · Kleurenbord · Titels · Overgangen · Audio</p>
+    <button id="splashStart">Start met bewerken</button>
+    <p class="splash-foot">© Peter Vroon · @Vroonphoto</p>
+  </div>
+</div>
+
+<script>
+  ['util','model','gl','audio','media','engine','ui','browser','viewer','inspector','timeline','commands','main'].forEach(function (n) {
+    document.write('<script src="js/' + n + '.js?v=' + window.VC_V + '"><\/script>');
+  });
+</script>
+</body>
+</html>

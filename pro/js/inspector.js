@@ -1,0 +1,247 @@
+/* VroonCut Pro — Inspector: Video / Kleur / Audio / Titel / Info + overgang- en media-inspector */
+(function () {
+  'use strict';
+  const VC = window.VC = window.VC || {};
+  const el = VC.el, S = VC.state;
+
+  const RANGES = ['Globaal', 'Schaduwen', 'Middentonen', 'Hooglichten'];
+
+  VC.Inspector = {
+    _self: false, _colorTab: 'col',
+
+    init() {
+      VC.bus.on('selection', () => this.render());
+      VC.bus.on('project', () => { if (!this._self) this.render(); });
+      this.render();
+    },
+
+    edit(fn, key) {
+      this._self = true;
+      try { VC.project.setProps(VC.selIds(), fn, key); } finally { this._self = false; }
+    },
+
+    sect(title, body, open) {
+      const d = el('details', { class: 'sect' }, el('summary', { text: title }), el('div', { class: 'body' }, body));
+      if (open !== false) d.open = true;
+      return d;
+    },
+
+    slider(label, path, min, max, step, def, extra) {
+      const c0 = VC.selClips()[0];
+      return VC.sliderRow(label, {
+        min, max, step, def,
+        cls: extra && extra.cls,
+        get: () => VC.getPath(c0, path),
+        set: (v) => this.edit((c) => VC.setPath(c, path, v), path)
+      });
+    },
+
+    render() {
+      const body = VC.$('#inspectorBody'), tabs = VC.$('#inspTabs'), title = VC.$('#inspTitle');
+      const scroll = body.scrollTop;
+      body.innerHTML = ''; tabs.innerHTML = '';
+      const P = VC.project;
+      const clips = VC.selClips();
+
+      if (S.selTrans) { title.textContent = 'Overgang'; this.renderTransition(body); return; }
+      if (clips.length) { this.renderClip(body, tabs, title, clips); body.scrollTop = scroll; return; }
+      if (S.focus === 'browser' && S.selAsset && P.assets[S.selAsset]) { title.textContent = 'Media'; this.renderAsset(body, P.assets[S.selAsset]); return; }
+      title.textContent = 'Project';
+      this.renderProject(body);
+    },
+
+    /* ---------- project ---------- */
+    renderProject(body) {
+      const P = VC.project;
+      const nm = el('input', { type: 'text', value: P.name });
+      nm.addEventListener('change', () => { P.snapshot(); P.name = nm.value || 'Project'; P.changed(); });
+      body.append(
+        this.sect('Project', [
+          el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Naam' }), nm),
+          el('dl', { class: 'info-grid' },
+            el('dt', { text: 'Formaat' }), el('dd', { text: `${P.width}×${P.height}` }),
+            el('dt', { text: 'Framesnelheid' }), el('dd', { text: P.fps + ' fps' }),
+            el('dt', { text: 'Duur' }), el('dd', { text: VC.fmtTC(P.duration(), P.fps) }),
+            el('dt', { text: 'Clips' }), el('dd', { text: String(P.clips.length) }),
+            el('dt', { text: 'Gemaakt door' }), el('dd', { text: 'Peter Vroon · @Vroonphoto' })),
+          el('div', { style: { marginTop: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+            el('button', { class: 'btn', text: 'Projecteigenschappen…', onclick: () => VC.cmd.projectProps() }),
+            el('button', { class: 'btn primary', text: 'Delen…', onclick: () => VC.cmd.share() }))
+        ]),
+        el('div', { class: 'insp-empty', text: 'Selecteer een clip in de tijdlijn om de Inspector te gebruiken.' })
+      );
+    },
+
+    /* ---------- media ---------- */
+    renderAsset(body, a) {
+      const info = el('dl', { class: 'info-grid' },
+        el('dt', { text: 'Naam' }), el('dd', { text: a.name }),
+        el('dt', { text: 'Type' }), el('dd', { text: a.kind }),
+        el('dt', { text: 'Duur' }), el('dd', { text: a.kind === 'image' ? '—' : VC.fmtDur(a.duration) }),
+        el('dt', { text: 'Afmeting' }), el('dd', { text: a.width ? `${a.width}×${a.height}` : '—' }),
+        el('dt', { text: 'Grootte' }), el('dd', { text: (a.size / 1048576).toFixed(1) + ' MB' }),
+        el('dt', { text: 'Bereik' }), el('dd', { text: a.markIn != null || a.markOut != null ? `${VC.fmtDur(a.markIn || 0)} – ${VC.fmtDur(a.markOut != null ? a.markOut : a.duration)}` : 'Hele clip' }));
+      body.append(this.sect('Media-info', [info,
+        el('div', { style: { marginTop: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn primary', text: 'Voeg toe (E)', onclick: () => VC.cmd.append() }),
+          el('button', { class: 'btn', text: 'Verbind (Q)', onclick: () => VC.cmd.connect() }),
+          el('button', { class: 'btn', text: 'Wis bereik', onclick: () => VC.cmd.clearRange() }))]));
+    },
+
+    /* ---------- overgang ---------- */
+    renderTransition(body) {
+      const P = VC.project, c = P.clip(S.selTrans);
+      if (!c || !c.transIn) { body.append(el('div', { class: 'insp-empty', text: 'Geen overgang geselecteerd.' })); return; }
+      const sel = el('select');
+      VC.TRANSITIONS.forEach((t) => sel.append(el('option', { value: t.type, text: t.name, selected: t.type === c.transIn.type })));
+      sel.addEventListener('change', () => { P.snapshot(); c.transIn.type = sel.value; P.changed(); });
+      body.append(this.sect('Overgang', [
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Type' }), sel),
+        VC.sliderRow('Duur (s)', {
+          min: 0.1, max: 4, step: 0.05, def: 0.6, get: () => c.transIn.duration,
+          set: (v) => { this._self = true; P.snapshot('trdur'); c.transIn.duration = v; P.changed(); this._self = false; }
+        }),
+        el('div', { class: 'hint', text: 'De overgang gebruikt de extra beeldranden (handles) aan weerszijden van de montagepunt.' }),
+        el('button', { class: 'btn danger', text: 'Verwijder overgang', onclick: () => { P.setTransition(c.id, null); S.selTrans = null; VC.bus.emit('selection'); } })
+      ]));
+    },
+
+    /* ---------- clip ---------- */
+    renderClip(body, tabs, title, clips) {
+      const c = clips[0];
+      const visual = ['video', 'image', 'title', 'generator'].includes(c.kind);
+      const hasAudio = c.kind === 'video' || c.kind === 'audio';
+      title.textContent = clips.length > 1 ? `${clips.length} clips` : c.name;
+
+      const list = [];
+      if (visual) list.push(['video', 'Video']);
+      if (c.kind === 'title') list.push(['title', 'Titel']);
+      if (visual && c.kind !== 'title') list.push(['color', 'Kleur']);
+      if (hasAudio) list.push(['audio', 'Audio']);
+      list.push(['info', 'Info']);
+      if (!list.find((x) => x[0] === S.inspTab)) S.inspTab = list[0][0];
+      list.forEach(([k, lb]) => tabs.append(el('button', { class: S.inspTab === k ? 'on' : '', text: lb, onclick: () => { S.inspTab = k; this.render(); } })));
+
+      if (S.inspTab === 'video') this.tabVideo(body, c);
+      else if (S.inspTab === 'title') this.tabTitle(body, c);
+      else if (S.inspTab === 'color') this.tabColor(body, c);
+      else if (S.inspTab === 'audio') this.tabAudio(body, c);
+      else this.tabInfo(body, c);
+    },
+
+    tabVideo(body, c) {
+      const P = VC.project;
+      const s = (l, p, a, b, st, d) => this.slider(l, p, a, b, st, d);
+      // effecten
+      const fxHost = el('div');
+      (c.effects || []).forEach((fx) => {
+        const def = VC.EFFECTS.find((x) => x.type === fx.type) || { name: fx.type };
+        const cb = el('input', { type: 'checkbox' }); cb.checked = fx.enabled !== false;
+        cb.addEventListener('change', () => this.edit((cc) => { const e = cc.effects.find((x) => x.type === fx.type); if (e) e.enabled = cb.checked; }));
+        fxHost.append(
+          el('div', { class: 'fx-row' }, cb, el('span', { class: 'n', text: def.name }),
+            el('button', { class: 'btn small danger', text: '✕', onclick: () => { this.edit((cc) => { cc.effects = cc.effects.filter((x) => x.type !== fx.type); }); this.render(); } })),
+          VC.sliderRow('Hoeveelheid', {
+            min: 0, max: 100, step: 1, def: def.def || 50, get: () => fx.amount,
+            set: (v) => this.edit((cc) => { const e = cc.effects.find((x) => x.type === fx.type); if (e) e.amount = v; }, 'fx' + fx.type)
+          }));
+      });
+      const add = el('select');
+      add.append(el('option', { value: '', text: '+ Effect toevoegen…' }));
+      VC.EFFECTS.forEach((fx) => add.append(el('option', { value: fx.type, text: fx.name })));
+      add.addEventListener('change', () => { if (add.value) { VC.cmd.applyEffect(add.value); } });
+      fxHost.append(el('div', { class: 'row2', style: { marginTop: '8px' } }, el('span'), add));
+      body.append(this.sect('Effecten', fxHost));
+
+      body.append(this.sect('Compositing', [s('Dekking', 'opacity', 0, 100, 1, 100)]));
+      const conf = el('select');
+      [['fit', 'Passend'], ['fill', 'Vullen'], ['none', 'Geen']].forEach(([v, t]) => conf.append(el('option', { value: v, text: t, selected: c.conform === v })));
+      conf.addEventListener('change', () => this.edit((cc) => { cc.conform = conf.value; }));
+      const tr = [s('Schaal', 'scale', 5, 400, 1, 100), s('Rotatie', 'rotation', -180, 180, 1, 0), s('Positie X', 'posX', -2000, 2000, 1, 0), s('Positie Y', 'posY', -2000, 2000, 1, 0)];
+      if (c.kind === 'video' || c.kind === 'image') tr.push(el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Ruimtelijk' }), conf), s('Ken Burns zoom', 'kenBurns', 0, 100, 1, 0));
+      body.append(this.sect('Transformeren', tr));
+      if (c.kind === 'video' || c.kind === 'image') {
+        body.append(this.sect('Bijsnijden', [s('Links', 'cropL', 0, 90, 1, 0), s('Rechts', 'cropR', 0, 90, 1, 0), s('Boven', 'cropT', 0, 90, 1, 0), s('Onder', 'cropB', 0, 90, 1, 0)], false));
+      }
+      if (c.kind === 'video' || c.kind === 'audio') {
+        body.append(this.sect('Snelheid', [VC.sliderRow('Snelheid (×)', {
+          min: 0.1, max: 8, step: 0.05, def: 1, get: () => c.speed,
+          set: (v) => this.edit((cc) => { P.setSpeed(cc.id, v); }, 'speed')
+        })]));
+      }
+      body.append(this.sect('Beeld-fade', [s('Fade in (s)', 'vFadeIn', 0, 5, 0.1, 0), s('Fade uit (s)', 'vFadeOut', 0, 5, 0.1, 0)], false));
+    },
+
+    tabTitle(body, c) {
+      const T = c.title;
+      const mk = (cb) => (e) => this.edit((cc) => cb(cc, e.target.value), 'title');
+      const text = el('textarea'); text.value = T.text; text.addEventListener('input', mk((cc, v) => { cc.title.text = v; cc.name = (v.split('\n')[0] || 'Titel').slice(0, 24); }));
+      const text2 = el('input', { type: 'text', value: T.text2 || '' }); text2.addEventListener('input', mk((cc, v) => { cc.title.text2 = v; }));
+      const style = el('select');
+      [['basic', 'Basis'], ['bold', 'Bold Impact'], ['lower', 'Lower Third'], ['neon', 'Neon Pill'], ['outline', 'Outline'], ['cinema', 'Ondertitel'], ['credit', 'Credit']].forEach(([v, t]) => style.append(el('option', { value: v, text: t, selected: T.style === v })));
+      style.addEventListener('change', mk((cc, v) => { cc.title.style = v; }));
+      const col = el('input', { type: 'color', value: T.color || '#ffffff' }); col.addEventListener('input', mk((cc, v) => { cc.title.color = v; }));
+      body.append(this.sect('Tekst', [
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Tekst' }), text),
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Subtekst' }), text2),
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Stijl' }), style),
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Kleur' }), col),
+        this.slider('Grootte (%)', 'title.size', 2, 30, 0.5, 9),
+        this.slider('Positie X (%)', 'title.posX', -50, 50, 1, 0),
+        this.slider('Positie Y (%)', 'title.posY', -50, 50, 1, 0)
+      ]));
+      body.append(this.sect('Animatie', [this.slider('Fade in (s)', 'vFadeIn', 0, 5, 0.1, 0), this.slider('Fade uit (s)', 'vFadeOut', 0, 5, 0.1, 0), this.slider('Dekking', 'opacity', 0, 100, 1, 100)]));
+    },
+
+    tabColor(body, c) {
+      const P = VC.project;
+      const tabs = el('div', { class: 'sub-tabs' });
+      [['col', 'Kleur'], ['sat', 'Verzadiging'], ['exp', 'Belichting']].forEach(([k, lb]) =>
+        tabs.append(el('button', { class: this._colorTab === k ? 'on' : '', text: lb, onclick: () => { this._colorTab = k; this.render(); } })));
+      const rows = [tabs];
+      const s = (l, p, a, b, st, d, ex) => this.slider(l, p, a, b, st, d, ex);
+      if (this._colorTab === 'col') {
+        RANGES.forEach((r, i) => { rows.push(s(r + ' tint', 'color.hue.' + i, 0, 360, 1, 0, { cls: 'hue' }), s(r + ' sterkte', 'color.amt.' + i, 0, 100, 1, 0)); });
+      } else if (this._colorTab === 'sat') {
+        RANGES.forEach((r, i) => rows.push(s(r, 'color.sat.' + i, -100, 100, 1, 0)));
+      } else {
+        RANGES.forEach((r, i) => rows.push(s(r, 'color.exp.' + i, -100, 100, 1, 0)));
+      }
+      body.append(this.sect('Kleurenbord', rows));
+      body.append(this.sect('Witbalans & Contrast', [s('Temperatuur', 'color.temp', -100, 100, 1, 0), s('Tint', 'color.tint', -100, 100, 1, 0), s('Contrast', 'color.contrast', -100, 100, 1, 0)]));
+      const lk = el('select');
+      lk.append(el('option', { value: '', text: 'Kies een look…' }));
+      VC.LOOKS.forEach((l, i) => lk.append(el('option', { value: i, text: l.name })));
+      lk.addEventListener('change', () => { if (lk.value !== '') VC.cmd.applyLook(parseInt(lk.value, 10)); });
+      body.append(this.sect('Looks', [el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Look' }), lk),
+        el('button', { class: 'btn', text: 'Herstel kleur', onclick: () => { this.edit((cc) => { cc.color = VC.defaultColor(); }); this.render(); } })]));
+    },
+
+    tabAudio(body, c) {
+      const s = (l, p, a, b, st, d) => this.slider(l, p, a, b, st, d);
+      const mute = el('input', { type: 'checkbox' }); mute.checked = !!c.audioMuted;
+      mute.addEventListener('change', () => this.edit((cc) => { cc.audioMuted = mute.checked; }));
+      body.append(this.sect('Audio', [
+        s('Volume (dB)', 'volume', -60, 12, 0.5, 0), s('Panorama', 'pan', -100, 100, 1, 0),
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Dempen' }), mute)
+      ]));
+      body.append(this.sect('Fades', [s('Fade in (s)', 'fadeIn', 0, 10, 0.1, 0), s('Fade uit (s)', 'fadeOut', 0, 10, 0.1, 0)]));
+      body.append(this.sect('Audioverbetering', [
+        s('Ruisverwijdering', 'noiseRemoval', 0, 100, 1, 0),
+        el('div', { class: 'hint', text: 'Filtert bromgeluid (laag) en sis (hoog). Hoger = sterkere filtering.' })
+      ]));
+      if (c.kind === 'video') body.append(el('div', { style: { padding: '8px 12px' } }, el('button', { class: 'btn', text: 'Scheid audio los (⇧⌘S)', onclick: () => VC.cmd.detachAudio() })));
+    },
+
+    tabInfo(body, c) {
+      const P = VC.project, a = P.assets[c.assetId];
+      body.append(this.sect('Clip-info', [el('dl', { class: 'info-grid' },
+        el('dt', { text: 'Naam' }), el('dd', { text: c.name }),
+        el('dt', { text: 'Type' }), el('dd', { text: c.kind }),
+        el('dt', { text: 'Start' }), el('dd', { text: VC.fmtTC(c.start, P.fps) }),
+        el('dt', { text: 'Duur' }), el('dd', { text: VC.fmtTC(c.duration, P.fps) }),
+        el('dt', { text: 'Baan' }), el('dd', { text: c.lane === 0 ? 'Primaire storyline' : (c.lane > 0 ? 'Verbonden video ' + c.lane : 'Verbonden audio ' + (-c.lane)) }),
+        a ? [el('dt', { text: 'Bron' }), el('dd', { text: `${a.name} (${a.width ? a.width + '×' + a.height : a.kind})` })] : null)]));
+    }
+  };
+})();

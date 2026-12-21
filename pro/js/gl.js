@@ -1,0 +1,274 @@
+/* VroonCut Pro — WebGL2 compositor (transform, crop, Color Board, effecten, overgang-wipe) */
+(function () {
+  'use strict';
+  const VC = window.VC = window.VC || {};
+
+  const VS = `#version 300 es
+in vec2 a_pos;
+uniform vec2 u_proj;
+uniform vec2 u_quad;
+uniform vec2 u_off;
+uniform float u_rot;
+uniform float u_scale;
+out vec2 v_uv;
+out vec2 v_scr;
+void main(){
+  v_uv = a_pos*0.5+0.5;
+  vec2 p = a_pos*0.5*u_quad*u_scale;
+  float c = cos(u_rot), s = sin(u_rot);
+  p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + u_off;
+  vec2 ndc = p/(u_proj*0.5);
+  v_scr = ndc*0.5+0.5;
+  gl_Position = vec4(ndc,0.0,1.0);
+}`;
+
+  const FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+in vec2 v_scr;
+out vec4 o;
+uniform sampler2D u_tex;
+uniform int u_mode;          // 0 = textuur, 1 = effen kleur
+uniform vec4 u_solid;
+uniform float u_opacity;
+uniform vec4 u_crop;         // l,r,t,b
+uniform vec2 u_texel;
+uniform float u_aspect;
+uniform float u_time;
+uniform float u_temp, u_tint, u_contrast;
+uniform vec4 u_exp, u_sat, u_hue, u_amt;
+uniform float u_blur, u_sharpen, u_denoise, u_vignette, u_grain, u_bw, u_sepia, u_glow, u_pixel, u_rgb;
+uniform vec2 u_wipe;
+
+float luma(vec3 c){ return dot(c, vec3(0.2126,0.7152,0.0722)); }
+vec3 tap(vec2 uv){ return texture(u_tex, clamp(uv,0.0005,0.9995)).rgb; }
+vec3 hueRGB(float deg){
+  float h = deg/60.0;
+  return clamp(abs(mod(h+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0);
+}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+
+void main(){
+  if (u_mode == 1) { o = vec4(u_solid.rgb*u_solid.a*u_opacity, u_solid.a*u_opacity); return; }
+  vec2 uv = v_uv;
+  if (uv.x < u_crop.x || uv.x > 1.0-u_crop.y || uv.y > 1.0-u_crop.z || uv.y < u_crop.w) discard;
+
+  if (u_pixel > 0.001) {
+    float cells = mix(600.0, 28.0, u_pixel);
+    uv = (floor(uv*vec2(cells, cells/u_aspect))+0.5)/vec2(cells, cells/u_aspect);
+  }
+  vec4 t = texture(u_tex, clamp(uv,0.0005,0.9995));
+  float a = t.a;
+  vec3 col = a > 0.001 ? t.rgb/a : t.rgb;
+
+  if (u_rgb > 0.001) {
+    float s = u_rgb*0.012;
+    col.r = tap(uv + vec2(s,0.0)).r;
+    col.b = tap(uv - vec2(s,0.0)).b;
+  }
+  if (u_blur > 0.001) {
+    float r = u_blur*0.018;
+    vec3 acc = vec3(0.0);
+    for (int i=0;i<16;i++){
+      float an = float(i)*2.39996;
+      float rr = sqrt((float(i)+0.5)/16.0)*r;
+      acc += tap(uv + vec2(cos(an), sin(an)*u_aspect)*rr);
+    }
+    col = mix(col, acc/16.0, 1.0);
+  }
+  if (u_denoise > 0.001) {
+    float sr = mix(0.05, 0.16, u_denoise);
+    vec3 sum = vec3(0.0); float ws = 0.0;
+    for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++){
+      vec3 s = tap(uv + vec2(float(x),float(y))*u_texel*1.4);
+      vec3 d = s - col;
+      float w = exp(-dot(d,d)/(2.0*sr*sr) - float(x*x+y*y)*0.35);
+      sum += s*w; ws += w;
+    }
+    col = mix(col, sum/ws, min(1.0, u_denoise*1.15));
+  }
+  if (u_sharpen > 0.001) {
+    vec3 b = (tap(uv+vec2(u_texel.x,0.0))+tap(uv-vec2(u_texel.x,0.0))+tap(uv+vec2(0.0,u_texel.y))+tap(uv-vec2(0.0,u_texel.y)))*0.25;
+    col += (col-b)*u_sharpen*1.6;
+  }
+
+  // ----- Color Board -----
+  col.r *= 1.0 + u_temp*0.28; col.b *= 1.0 - u_temp*0.28;
+  col.g *= 1.0 - u_tint*0.18; col.r *= 1.0 + u_tint*0.06; col.b *= 1.0 + u_tint*0.06;
+  float l = luma(col);
+  float wS = smoothstep(0.5, 0.0, l);
+  float wH = smoothstep(0.45, 1.0, l);
+  float wM = clamp(1.0 - wS - wH, 0.0, 1.0);
+  float e = (u_exp.x + wS*u_exp.y + wM*u_exp.z + wH*u_exp.w)/100.0*1.4;
+  col *= exp2(e);
+  float sat = 1.0 + (u_sat.x + wS*u_sat.y + wM*u_sat.z + wH*u_sat.w)/100.0;
+  float l2 = luma(col);
+  col = mix(vec3(l2), col, max(sat,0.0));
+  vec3 tint = hueRGB(u_hue.x)*u_amt.x + hueRGB(u_hue.y)*u_amt.y*wS + hueRGB(u_hue.z)*u_amt.z*wM + hueRGB(u_hue.w)*u_amt.w*wH;
+  col += (tint - vec3(luma(tint)))/100.0*0.9;
+  float ct = 1.0 + u_contrast/100.0;
+  col = (col-0.5)*ct+0.5;
+
+  if (u_bw > 0.001) col = mix(col, vec3(luma(col)), u_bw);
+  if (u_sepia > 0.001) {
+    float g = luma(col);
+    vec3 sp = vec3(g*1.07, g*0.88, g*0.66);
+    col = mix(col, sp, u_sepia);
+  }
+  if (u_glow > 0.001) {
+    vec3 g = vec3(0.0);
+    for (int i=0;i<12;i++){
+      float an = float(i)*2.39996;
+      float rr = sqrt((float(i)+0.5)/12.0)*0.03;
+      g += max(tap(uv + vec2(cos(an), sin(an)*u_aspect)*rr) - 0.62, 0.0);
+    }
+    col += g/12.0*u_glow*3.2;
+  }
+  if (u_vignette > 0.001) {
+    vec2 q = v_uv-0.5;
+    float v = smoothstep(0.78, 0.2, length(q*vec2(1.0,1.0))*1.25);
+    col *= mix(1.0, v, u_vignette);
+  }
+  if (u_grain > 0.001) {
+    float n = hash(v_uv*vec2(1920.0,1080.0) + fract(u_time*7.0)*100.0) - 0.5;
+    col += n*u_grain*0.22;
+  }
+
+  float alpha = a*u_opacity;
+  if (u_wipe.y >= 0.0) {
+    float edge = u_wipe.x*1.04 - 0.02;
+    alpha *= 1.0 - smoothstep(edge-0.02, edge+0.02, v_scr.x);
+  }
+  col = clamp(col, 0.0, 1.0);
+  o = vec4(col*alpha, alpha);
+}`;
+
+  VC.GL = class GL {
+    constructor(canvas) {
+      this.canvas = canvas;
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: true });
+      if (!gl) throw new Error('WebGL2 niet beschikbaar');
+      this.gl = gl;
+      const mk = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader: ' + gl.getShaderInfoLog(s));
+        return s;
+      };
+      const p = gl.createProgram();
+      gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
+      gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(p));
+      this.prog = p; gl.useProgram(p);
+      const vb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(p, 'a_pos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      this.u = {};
+      const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) {
+        const info = gl.getActiveUniform(p, i);
+        this.u[info.name] = gl.getUniformLocation(p, info.name);
+      }
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.projW = 1920; this.projH = 1080;
+    }
+
+    createTex() {
+      const gl = this.gl;
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    }
+
+    upload(tex, src) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      } catch (e) { /* bron (nog) niet leesbaar */ }
+    }
+
+    begin(projW, projH) {
+      const gl = this.gl;
+      this.projW = projW; this.projH = projH;
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(this.prog);
+    }
+
+    _geom(L, qw, qh) {
+      const gl = this.gl, u = this.u;
+      gl.uniform2f(u.u_proj, this.projW, this.projH);
+      gl.uniform2f(u.u_quad, qw, qh);
+      gl.uniform2f(u.u_off, L.posX || 0, L.posY || 0);
+      gl.uniform1f(u.u_rot, -(L.rot || 0) * Math.PI / 180);
+      gl.uniform1f(u.u_scale, L.scale == null ? 1 : L.scale);
+    }
+
+    drawSolid(rgba) {
+      const gl = this.gl, u = this.u;
+      gl.uniform1i(u.u_mode, 1);
+      gl.uniform4f(u.u_solid, rgba[0], rgba[1], rgba[2], rgba[3]);
+      gl.uniform1f(u.u_opacity, 1);
+      gl.uniform2f(u.u_wipe, 0, -1);
+      this._geom({}, this.projW, this.projH);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    drawLayer(L) {
+      const gl = this.gl, u = this.u;
+      const pw = this.projW, ph = this.projH;
+      let qw, qh;
+      const sa = L.srcW / Math.max(1, L.srcH), pa = pw / ph;
+      if (L.full) { qw = pw; qh = ph; }
+      else if (L.conform === 'none') { qw = L.srcW; qh = L.srcH; }
+      else if (L.conform === 'fill') { if (sa > pa) { qh = ph; qw = ph * sa; } else { qw = pw; qh = pw / sa; } }
+      else { if (sa > pa) { qw = pw; qh = pw / sa; } else { qh = ph; qw = ph * sa; } }
+
+      gl.uniform1i(u.u_mode, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, L.tex);
+      gl.uniform1i(u.u_tex, 0);
+      gl.uniform1f(u.u_opacity, L.opacity);
+      const cr = L.crop || [0, 0, 0, 0];
+      gl.uniform4f(u.u_crop, cr[0], cr[1], cr[2], cr[3]);
+      gl.uniform2f(u.u_texel, 1 / Math.max(1, L.srcW), 1 / Math.max(1, L.srcH));
+      gl.uniform1f(u.u_aspect, sa);
+      gl.uniform1f(u.u_time, L.time || 0);
+      const c = L.color || VC.defaultColor();
+      gl.uniform1f(u.u_temp, c.temp / 100);
+      gl.uniform1f(u.u_tint, c.tint / 100);
+      gl.uniform1f(u.u_contrast, c.contrast);
+      gl.uniform4f(u.u_exp, c.exp[0], c.exp[1], c.exp[2], c.exp[3]);
+      gl.uniform4f(u.u_sat, c.sat[0], c.sat[1], c.sat[2], c.sat[3]);
+      gl.uniform4f(u.u_hue, c.hue[0], c.hue[1], c.hue[2], c.hue[3]);
+      gl.uniform4f(u.u_amt, c.amt[0], c.amt[1], c.amt[2], c.amt[3]);
+      const f = L.fx || {};
+      gl.uniform1f(u.u_blur, f.blur || 0);
+      gl.uniform1f(u.u_sharpen, f.sharpen || 0);
+      gl.uniform1f(u.u_denoise, f.denoise || 0);
+      gl.uniform1f(u.u_vignette, f.vignette || 0);
+      gl.uniform1f(u.u_grain, f.grain || 0);
+      gl.uniform1f(u.u_bw, f.bw || 0);
+      gl.uniform1f(u.u_sepia, f.sepia || 0);
+      gl.uniform1f(u.u_glow, f.glow || 0);
+      gl.uniform1f(u.u_pixel, f.pixel || 0);
+      gl.uniform1f(u.u_rgb, f.rgb || 0);
+      if (L.wipe) gl.uniform2f(u.u_wipe, L.wipe[0], L.wipe[1]); else gl.uniform2f(u.u_wipe, 0, -1);
+      this._geom(L, qw, qh);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  };
+})();

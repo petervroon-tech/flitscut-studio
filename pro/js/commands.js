@@ -1,0 +1,495 @@
+/* VroonCut Pro — commando's, sneltoetsen, menu-definities en dialogen */
+(function () {
+  'use strict';
+  const VC = window.VC = window.VC || {};
+  const el = VC.el, S = VC.state;
+  const P = () => VC.project;
+  const E = () => VC.engine;
+
+  const isVisualKind = (k) => k === 'video' || k === 'image' || k === 'title' || k === 'generator';
+
+  VC.cmd = {
+    /* ---------- import ---------- */
+    import() { VC.$('#fileInput').click(); },
+    async importFiles(files) {
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      VC.engine.unlock();
+      let ok = 0, first = null;
+      VC.toast('Importeren… ' + list.length + ' bestand(en)');
+      for (const f of list) {
+        try {
+          const a = await VC.Media.importFile(f, VC.project);
+          if (!first) first = a;
+          ok++;
+          VC.bus.emit('assets');
+        } catch (err) { VC.toast(err.message || String(err), 5000); }
+      }
+      if (ok) {
+        VC.toast(ok + ' bestand(en) geïmporteerd');
+        S.tab = 'media'; VC.Panels.setTab('media');
+        if (first) this.selectAsset(first.id);
+      }
+    },
+
+    selectAsset(id) {
+      const a = P().assets[id];
+      if (!a) return;
+      S.selAsset = id; S.focus = 'browser'; S.sel = new Set(); S.selTrans = null;
+      E().setContext('asset', a);
+      VC.bus.emit('selection');
+      VC.Viewer.updateMeta();
+      VC.Viewer.frame(0);
+    },
+    setContextTimeline() {
+      S.focus = 'timeline';
+      E().setContext('timeline');
+      VC.bus.emit('selection');
+      VC.Viewer.updateMeta();
+    },
+
+    /* ---------- transport ---------- */
+    playPause() { E().toggle(); },
+    stepFrames(n) { const e = E(); e.pause(); e.seek(e.time + n / (e.project.fps || 30)); },
+    stepSec(s) { const e = E(); e.pause(); e.seek(e.time + s); },
+    goStart() { E().pause(); E().seek(0); },
+    goEnd() { E().pause(); E().seek(E().duration()); },
+    prevEdit() { const e = E(); e.pause(); e.seek(e.project.prevEdit(e.time)); },
+    nextEdit() { const e = E(); e.pause(); e.seek(e.project.nextEdit(e.time)); },
+    shuttle(d) { E().shuttle(d); },
+    pause() { E().pause(); },
+    toggleLoop() { const e = E(); e.loop = !e.loop; VC.bus.emit('transport'); VC.toast(e.loop ? 'Herhalen aan' : 'Herhalen uit'); },
+
+    /* ---------- bronselectie en plaatsing ---------- */
+    srcAsset() { const a = S.selAsset && P().assets[S.selAsset]; if (!a) VC.toast('Selecteer eerst een clip in de browser.'); return a; },
+    _place(c, mode, t, lane) {
+      const p = P();
+      if (E().mode !== 'timeline') this.setContextTimeline();
+      const tt = t != null ? t : E().time;
+      if (c.kind === 'audio' && mode !== 'connect') mode = 'connect';
+      if (mode === 'append') p.appendClip(c);
+      else if (mode === 'insert') p.insertAt(c, tt);
+      else if (mode === 'overwrite') p.overwriteAt(c, tt);
+      else p.connect(c, tt, lane || 0);
+      S.focus = 'timeline';
+      VC.setSel([c.id]);
+      E().dirty = true;
+    },
+    append() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'append'); },
+    insert() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'insert'); },
+    connect() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'connect'); },
+    overwrite() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'overwrite'); },
+
+    placeAsset(a, lane, t) {
+      const p = P(), c = VC.clipFromAsset(a);
+      if (a.kind === 'audio') { this._place(c, 'connect', t, lane < 0 ? lane : 0); return; }
+      if (lane == null || lane === 0) {
+        if (t >= p.primaryDuration() - 0.02) this._place(c, 'append');
+        else this._place(c, 'insert', VC.Timeline.nearestBoundary(t));
+      } else if (lane > 0) this._place(c, 'connect', t, lane);
+      else { c.kind = 'audio'; this._place(c, 'connect', t, lane); }
+    },
+
+    addTitle(preset, t, lane) {
+      const c = VC.makeClip({
+        kind: 'title', name: preset.name, duration: 4, vFadeIn: 0.35, vFadeOut: 0.35,
+        title: { text: preset.text, text2: preset.text2 || '', style: preset.style, size: preset.size, color: preset.color, posX: preset.posX, posY: preset.posY }
+      });
+      this._place(c, 'connect', t, lane || 0);
+    },
+    addGenerator(preset, t, lane) {
+      const c = VC.makeClip({ kind: 'generator', name: preset.name, duration: 5, gen: { type: preset.type, c1: preset.c1, c2: preset.c2 } });
+      if (lane > 0) this._place(c, 'connect', t, lane);
+      else if (P().storyline.length === 0) this._place(c, 'append');
+      else this._place(c, 'insert', t != null ? VC.Timeline.nearestBoundary(t) : undefined);
+    },
+
+    /* ---------- bewerken ---------- */
+    split() {
+      const p = P(), t = E().time;
+      const sel = VC.selIds().filter((id) => { const c = p.clip(id); return t > c.start + 0.02 && t < c.start + c.duration - 0.02; });
+      if (!p.split(t, sel.length ? sel : null)) VC.toast('Geen clip onder de afspeelkop.');
+    },
+    deleteSel() {
+      const p = P();
+      if (S.selTrans) { p.setTransition(S.selTrans, null); S.selTrans = null; VC.bus.emit('selection'); return; }
+      const ids = VC.selIds();
+      if (ids.length) { p.deleteClips(ids); S.sel = new Set(); VC.bus.emit('selection'); }
+      else if (S.range) {
+        const a = Math.min(S.range.a, S.range.b), b = Math.max(S.range.a, S.range.b);
+        if (b - a > 0.05) p.deleteRange(a, b);
+        S.range = null; VC.bus.emit('range');
+      }
+    },
+    undo() { if (!P().undo()) VC.toast('Niets om ongedaan te maken'); VC.bus.emit('selection'); E().applySize(); VC.Viewer.fit(); },
+    redo() { if (!P().redo()) VC.toast('Niets om opnieuw te doen'); VC.bus.emit('selection'); E().applySize(); VC.Viewer.fit(); },
+    selectAll() { VC.setSel(P().clips.map((c) => c.id)); },
+    deselect() { S.range = null; VC.setSel([]); VC.bus.emit('range'); },
+    copy() { S.clipboard = VC.selClips().map((c) => VC.deepClone(c)); if (S.clipboard.length) VC.toast(S.clipboard.length + ' clip(s) gekopieerd'); },
+    cut() { this.copy(); this.deleteSel(); },
+    paste() {
+      if (!S.clipboard || !S.clipboard.length) return;
+      const p = P(), t = E().time;
+      const items = S.clipboard.slice().sort((a, b) => a.start - b.start);
+      const base = items[0].start;
+      let last = null;
+      items.forEach((src) => {
+        const c = VC.deepClone(src);
+        c.id = null; c.anchorId = null; c.transIn = null;
+        if (src.lane === 0) { p.insertAt(c, t + (src.start - base)); }
+        else p.connect(c, t + (src.start - base), src.lane);
+        last = c;
+      });
+      if (last) VC.setSel([last.id]);
+    },
+    detachAudio() { VC.selIds().forEach((id) => P().detachAudio(id)); },
+    toggleEnable() {
+      const ids = VC.selIds(); if (!ids.length) return;
+      P().setProps(ids, (c) => { c.enabled = !c.enabled; });
+    },
+    setSpeed(x) {
+      const ids = VC.selIds(); if (!ids.length) { VC.toast('Selecteer eerst een clip.'); return; }
+      P().setProps(ids, (c) => P().setSpeed(c.id, x));
+    },
+    trimToPlayhead(edge) {
+      const p = P(), t = E().time;
+      let ids = VC.selIds();
+      if (!ids.length) ids = p.clipsAt(t).filter((c) => c.lane === 0).map((c) => c.id);
+      ids.forEach((id) => p.trimToTime(id, edge, t));
+    },
+    resetTransform() {
+      const ids = VC.selIds(); if (!ids.length) return;
+      P().setProps(ids, (c) => { c.posX = 0; c.posY = 0; c.scale = 100; c.rotation = 0; c.cropL = c.cropR = c.cropT = c.cropB = 0; });
+    },
+    resetColor() { const ids = VC.selIds(); if (ids.length) P().setProps(ids, (c) => { c.color = VC.defaultColor(); c.effects = []; }); },
+
+    /* ---------- bereik en markers ---------- */
+    markIn() {
+      const e = E(), t = e.time;
+      if (e.mode === 'asset') { const a = P().assets[S.selAsset]; if (a) { a.markIn = t; if (a.markOut != null && a.markOut <= t) a.markOut = null; VC.bus.emit('asset', a); VC.Inspector.render(); } return; }
+      S.range = { a: t, b: (S.range && S.range.b > t) ? S.range.b : e.duration() }; VC.bus.emit('range');
+    },
+    markOut() {
+      const e = E(), t = e.time;
+      if (e.mode === 'asset') { const a = P().assets[S.selAsset]; if (a) { a.markOut = t; if (a.markIn != null && a.markIn >= t) a.markIn = null; VC.bus.emit('asset', a); VC.Inspector.render(); } return; }
+      S.range = { a: S.range ? Math.min(S.range.a, t) : 0, b: t }; VC.bus.emit('range');
+    },
+    clearRange() {
+      if (E().mode === 'asset') { const a = P().assets[S.selAsset]; if (a) { a.markIn = a.markOut = null; VC.bus.emit('asset', a); VC.Inspector.render(); } }
+      S.range = null; VC.bus.emit('range');
+    },
+    selectClipRange() {
+      const p = P(), t = E().time;
+      const c = VC.selClips()[0] || p.clipsAt(t).filter((x) => x.lane === 0)[0];
+      if (c) { S.range = { a: c.start, b: c.start + c.duration }; VC.bus.emit('range'); }
+    },
+    addMarker() { P().addMarker(E().time); VC.toast('Marker toegevoegd'); },
+
+    /* ---------- gereedschappen en schakelaars ---------- */
+    setTool(t) {
+      S.tool = t;
+      VC.$$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+      document.body.dataset.tool = t;
+      VC.$('#tlScroll').style.cursor = { select: 'default', trim: 'ew-resize', range: 'crosshair', blade: 'crosshair', zoom: 'zoom-in', hand: 'grab' }[t] || 'default';
+    },
+    toggleSkim() { S.skim = !S.skim; VC.$('#oSkim').classList.toggle('on', S.skim); if (!S.skim) VC.engine.setSkim(null); VC.toast('Skimmen ' + (S.skim ? 'aan' : 'uit')); },
+    toggleSnap() { S.snap = !S.snap; VC.$('#oSnap').classList.toggle('on', S.snap); VC.toast('Uitlijnen ' + (S.snap ? 'aan' : 'uit')); },
+    zoomIn() { VC.Timeline.zoomBy(1.4); },
+    zoomOut() { VC.Timeline.zoomBy(1 / 1.4); },
+    zoomFit() { VC.Timeline.zoomFit(); },
+    toggleInspector() { VC.Panels.toggle('insp'); },
+    toggleBrowser() { VC.Panels.toggle('browser'); },
+    toggleSafe() { const c = VC.$('#optSafe'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); },
+    showTab(t) { VC.Panels.setTab(t); },
+
+    /* ---------- overgangen en effecten ---------- */
+    _edgeTargets() {
+      const p = P();
+      let ids = VC.selIds().filter((id) => p.storyline.indexOf(id) > 0);
+      if (!ids.length) {
+        const t = E().time, prim = p.primaryClips();
+        let best = null, bd = Infinity;
+        prim.forEach((c, i) => { if (i === 0) return; const d = Math.abs(c.start - t); if (d < bd) { bd = d; best = c; } });
+        if (best) ids = [best.id];
+      }
+      return ids;
+    },
+    applyTransition(type) {
+      const ids = this._edgeTargets();
+      if (!ids.length) { VC.toast('Er zijn minstens twee clips in de primaire storyline nodig.'); return; }
+      ids.forEach((id) => this.setTransitionOn(id, type, true));
+      S.sel = new Set(); S.selTrans = ids[0]; S.focus = 'timeline';
+      VC.bus.emit('selection');
+    },
+    setTransitionOn(id, type, quiet) {
+      const p = P(), c = p.clip(id);
+      const dur = c && c.transIn ? c.transIn.duration : 0.6;
+      if (!p.setTransition(id, { type, duration: dur })) { VC.toast('Overgang kan hier niet.'); return; }
+      if (!quiet) { S.sel = new Set(); S.selTrans = id; VC.bus.emit('selection'); }
+    },
+    addTransition() { this.applyTransition('dissolve'); },
+
+    _fxTargets() {
+      const p = P();
+      let ids = VC.selIds().filter((id) => isVisualKind(p.clip(id).kind));
+      if (!ids.length) {
+        const t = E().time;
+        const under = p.clips.filter((c) => isVisualKind(c.kind) && t >= c.start && t < c.start + c.duration).sort((a, b) => b.lane - a.lane);
+        if (under.length) ids = [under[0].id];
+      }
+      return ids;
+    },
+    applyEffect(type) {
+      const ids = this._fxTargets();
+      if (!ids.length) { VC.toast('Selecteer eerst een clip in de tijdlijn.'); return; }
+      const def = VC.EFFECTS.find((x) => x.type === type);
+      VC.Inspector._self = true;
+      P().setProps(ids, (c) => {
+        const e = c.effects.find((x) => x.type === type);
+        if (e) e.enabled = true; else c.effects.push({ id: P().uid('f'), type, amount: def.def, enabled: true });
+      });
+      VC.Inspector._self = false;
+      if (!ids.every((id) => S.sel.has(id))) VC.setSel(ids);
+      else VC.Inspector.render();
+      VC.toast('Effect toegepast: ' + def.name);
+    },
+    applyLook(i) {
+      const lk = VC.LOOKS[i];
+      const ids = this._fxTargets().filter((id) => P().clip(id).kind !== 'title');
+      if (!ids.length) { VC.toast('Selecteer eerst een clip in de tijdlijn.'); return; }
+      VC.Inspector._self = true;
+      P().setProps(ids, (c) => {
+        c.color = VC.deepClone(lk.color);
+        (lk.fx || []).forEach(([type, amt]) => {
+          const e = c.effects.find((x) => x.type === type);
+          if (e) { e.amount = amt; e.enabled = true; } else c.effects.push({ id: P().uid('f'), type, amount: amt, enabled: true });
+        });
+      });
+      VC.Inspector._self = false;
+      if (!ids.every((id) => S.sel.has(id))) VC.setSel(ids); else VC.Inspector.render();
+      VC.toast('Look: ' + lk.name);
+    },
+
+    /* ---------- project ---------- */
+    newProject() {
+      VC.confirm('Nieuw project', 'Alle clips op de tijdlijn worden gewist (je media blijft bewaard). Doorgaan?', 'Nieuw project', () => {
+        E().pause(); P().reset(true); E().seek(0); S.sel = new Set(); S.selTrans = null; S.range = null;
+        P().changed(); E().applySize(); VC.bus.emit('selection'); VC.bus.emit('range');
+      });
+    },
+
+    projectProps() {
+      const p = P();
+      const FORM = [['1920x1080', 'HD 1080p (16:9)'], ['1280x720', 'HD 720p (16:9)'], ['3840x2160', '4K UHD (16:9)'], ['1080x1920', 'Verticaal 9:16 (TikTok / Reels)'], ['1080x1350', 'Instagram 4:5'], ['1080x1080', 'Vierkant 1:1']];
+      const name = el('input', { type: 'text', value: p.name });
+      const fmt = el('select');
+      const cur = p.width + 'x' + p.height;
+      if (!FORM.find((f) => f[0] === cur)) FORM.unshift([cur, `Aangepast ${p.width}×${p.height}`]);
+      FORM.forEach(([v, t]) => fmt.append(el('option', { value: v, text: t, selected: v === cur })));
+      const fps = el('select');
+      [24, 25, 30, 50, 60].forEach((f) => fps.append(el('option', { value: f, text: f + ' fps', selected: f === p.fps })));
+      VC.modal({
+        title: 'Projecteigenschappen',
+        body: [
+          el('div', { class: 'mrow' }, el('span', { text: 'Naam' }), name),
+          el('div', { class: 'mrow' }, el('span', { text: 'Formaat' }), fmt),
+          el('div', { class: 'mrow' }, el('span', { text: 'Framesnelheid' }), fps),
+          el('p', { class: 'hint', text: VC.isIOS ? 'Op iPhone/iPad wordt de voorvertoning begrensd op 1280px voor stabiliteit.' : 'Tip: gebruik Verticaal 9:16 voor TikTok, Reels en Shorts.' })
+        ],
+        buttons: [{ label: 'Annuleer' }, {
+          label: 'OK', primary: true, action: () => {
+            const [w, h] = fmt.value.split('x').map(Number);
+            p.snapshot(); p.name = name.value || 'Project';
+            p.width = w; p.height = h; p.fps = parseInt(fps.value, 10);
+            p.changed(); E().applySize(); VC.Viewer.fit(); VC.Viewer.updateMeta();
+          }
+        }]
+      });
+    },
+
+    /* ---------- delen / export ---------- */
+    share() {
+      const p = P();
+      if (p.duration() <= 0) { VC.toast('De tijdlijn is leeg — voeg eerst clips toe.'); return; }
+      E().pause();
+      const name = el('input', { type: 'text', value: '@Vroonphoto' });
+      const wm = el('input', { type: 'checkbox' }); wm.checked = !!p.watermark;
+      const bodyEl = el('div', null,
+        el('div', { class: 'mrow' }, el('span', { text: 'Bestandsnaam' }), name),
+        el('div', { class: 'mrow' }, el('span', { text: 'Formaat' }), el('span', { text: `${p.width}×${p.height} · ${p.fps} fps · ${VC.fmtDur(p.duration())}` })),
+        el('div', { class: 'mrow' }, el('span', { text: 'Watermerk' }), el('label', null, wm, ' @Vroonphoto (rechtsonder)')),
+        el('p', { class: 'hint', style: { marginTop: '8px' }, text: 'Het exporteren gebeurt in real-time: houd dit tabblad open tot het klaar is.' }));
+      const mod = VC.modal({
+        title: 'Deel — Hoofdbestand', body: bodyEl, sticky: true,
+        buttons: [{ label: 'Annuleer' }, {
+          label: 'Exporteer', primary: true, keep: true,
+          action: (api) => { p.watermark = wm.checked; E().dirty = true; this._runExport(api, name.value || '@Vroonphoto', bodyEl); return false; }
+        }]
+      });
+    },
+
+    async _runExport(api, nameRaw, bodyEl) {
+      const safe = nameRaw.replace(/[\\/:*?"<>|]/g, '-').replace(/\.(mp4|webm|mov)$/i, '');
+      let cancel = false;
+      const bar = el('i');
+      bodyEl.innerHTML = '';
+      const st = el('p', { text: 'Bezig met exporteren…' });
+      bodyEl.append(st, el('div', { class: 'progress' }, bar));
+      const mf = api.el.querySelector('.mf');
+      mf.innerHTML = '';
+      mf.append(el('button', { class: 'btn danger', text: 'Stop', onclick: () => { cancel = true; } }));
+      try {
+        const res = await E().exportMain({
+          onProgress: (f) => { bar.style.width = Math.round(f * 100) + '%'; st.textContent = `Bezig met exporteren… ${Math.round(f * 100)}%`; },
+          shouldCancel: () => cancel
+        });
+        api.close();
+        if (res.cancelled) { VC.toast('Export gestopt'); return; }
+        const ext = /mp4/.test(res.mime) ? 'mp4' : 'webm';
+        VC.download(res.blob, `${safe}.${ext}`);
+        VC.toast(`Klaar: ${safe}.${ext} (${(res.blob.size / 1048576).toFixed(1)} MB)`, 4500);
+      } catch (err) {
+        api.close();
+        VC.toast('Export mislukt: ' + (err.message || err), 6000);
+        E().exporting = false;
+      }
+    },
+
+    /* ---------- help & over ---------- */
+    help() {
+      const rows = [
+        ['Afspelen / pauze', 'Spatie'], ['Vooruit / terug spoelen', 'L / J'], ['Stop', 'K'], ['Frame vooruit / terug', '→ / ←'],
+        ['1 seconde vooruit / terug', '⇧→ / ⇧←'], ['Vorige / volgende montagepunt', '↑ / ↓'], ['Begin / einde', 'Home / End'],
+        ['Toevoegen aan einde', 'E'], ['Invoegen', 'W'], ['Verbinden', 'Q'], ['Overschrijven', 'D'],
+        ['Splitsen op afspeelkop', '⌘B'], ['Mes-gereedschap', 'B'], ['Selecteer-gereedschap', 'A'], ['Trim-gereedschap', 'T'],
+        ['Bereik-gereedschap', 'R'], ['Zoom-gereedschap', 'Z'], ['Hand-gereedschap', 'H'], ['Verwijderen (ripple)', '⌫'],
+        ['Ongedaan / opnieuw', '⌘Z / ⇧⌘Z'], ['Kopiëren / plakken / knippen', '⌘C / ⌘V / ⌘X'], ['Alles selecteren', '⌘A'],
+        ['Bereik begin / einde', 'I / O'], ['Clip als bereik', 'X'], ['Marker toevoegen', 'M'], ['Clip aan/uit', 'V'],
+        ['Skimmen aan/uit', 'S'], ['Uitlijnen aan/uit', 'N'], ['Overgang toevoegen', '⌘T'], ['Audio losmaken', '⇧⌘S'],
+        ['Inzoomen / uitzoomen', '⌘+ / ⌘−'], ['Tijdlijn passend', '⇧Z'], ['Importeren', '⌘I'], ['Delen', '⌘E']
+      ];
+      VC.modal({
+        title: 'Sneltoetsen', wide: true,
+        body: [el('div', { class: 'kbd-grid' }, rows.map(([a, b]) => el('div', null, el('span', { text: a }), el('kbd', { text: b })))),
+          el('p', { class: 'hint', style: { marginTop: '12px' }, text: 'Op iPad/iPhone: tik op een clip om te selecteren, sleep de randen om te trimmen, dubbeltik voor de Inspector. Sleep media vanuit de browser naar de tijdlijn.' })]
+      });
+    },
+    about() {
+      VC.modal({
+        title: 'Over VroonCut Pro',
+        body: [el('div', { style: { textAlign: 'center', padding: '8px 0' } },
+          el('div', { class: 'splash-logo', style: { width: '64px', height: '64px', fontSize: '26px', borderRadius: '16px' }, text: '▶︎' }),
+          el('div', { style: { fontSize: '20px', fontWeight: '800' }, text: 'VroonCut Pro' }),
+          el('div', { style: { color: '#cfd3ff', margin: '6px 0' }, text: 'Versie 1.0 — Magnetische tijdlijn-editor' }),
+          el('p', { html: 'Ontworpen en gebouwd voor <b>Peter Vroon</b> · <b>@Vroonphoto</b>' }),
+          el('p', { class: 'hint', text: 'Alles draait lokaal in je browser (WebGL2 + WebAudio). Je video\'s worden nooit geüpload.' }))]
+      });
+    }
+  };
+
+  /* ---------- sneltoetsen ---------- */
+  VC.Keys = {
+    init() { window.addEventListener('keydown', (e) => this.onKey(e)); },
+    onKey(e) {
+      if (VC.$('#splash') && !VC.$('#splash').classList.contains('gone')) return;
+      const tg = e.target;
+      if (tg && tg.closest && tg.closest('input,textarea,select')) { if (e.key === 'Escape') tg.blur(); return; }
+      const C = VC.cmd, mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), sh = e.shiftKey, alt = e.altKey;
+      const go = (f) => { e.preventDefault(); f(); };
+      if (mod) {
+        switch (k) {
+          case 'z': return go(() => (sh ? C.redo() : C.undo()));
+          case 'b': return go(() => C.split());
+          case 'a': return go(() => C.selectAll());
+          case 'c': return go(() => C.copy());
+          case 'v': return go(() => C.paste());
+          case 'x': return go(() => C.cut());
+          case 'i': return go(() => C.import());
+          case 'e': return go(() => C.share());
+          case 't': return go(() => C.addTransition());
+          case 's': return go(() => { if (sh) C.detachAudio(); });
+          case 'l': return go(() => C.toggleLoop());
+          case '=': case '+': return go(() => C.zoomIn());
+          case '-': return go(() => C.zoomOut());
+          case '4': return go(() => C.toggleInspector());
+          case '1': return go(() => C.toggleBrowser());
+          default: return;
+        }
+      }
+      switch (e.key) {
+        case ' ': return go(() => C.playPause());
+        case 'ArrowLeft': return go(() => (sh ? C.stepSec(-1) : C.stepFrames(-1)));
+        case 'ArrowRight': return go(() => (sh ? C.stepSec(1) : C.stepFrames(1)));
+        case 'ArrowUp': return go(() => C.prevEdit());
+        case 'ArrowDown': return go(() => C.nextEdit());
+        case 'Home': return go(() => C.goStart());
+        case 'End': return go(() => C.goEnd());
+        case 'Delete': case 'Backspace': return go(() => C.deleteSel());
+        case 'Escape': return go(() => { C.deselect(); VC.Menu.close(); });
+        case '/': return go(() => { const t = E().time; C.stepSec(-2); E().seek(Math.max(0, t - 2)); E().play(); });
+        default:
+      }
+      switch (k) {
+        case 'j': return go(() => C.shuttle(-1));
+        case 'k': return go(() => C.pause());
+        case 'l': return go(() => C.shuttle(1));
+        case 'i': return go(() => C.markIn());
+        case 'o': return go(() => C.markOut());
+        case 'x': return go(() => (alt ? C.clearRange() : C.selectClipRange()));
+        case 'q': return go(() => C.connect());
+        case 'w': return go(() => C.insert());
+        case 'e': return go(() => C.append());
+        case 'd': return go(() => C.overwrite());
+        case 'a': return go(() => C.setTool('select'));
+        case 't': return go(() => C.setTool('trim'));
+        case 'r': return go(() => C.setTool('range'));
+        case 'b': return go(() => C.setTool('blade'));
+        case 'z': return go(() => (sh ? C.zoomFit() : C.setTool('zoom')));
+        case 'h': return go(() => C.setTool('hand'));
+        case 's': return go(() => C.toggleSkim());
+        case 'n': return go(() => C.toggleSnap());
+        case 'm': return go(() => C.addMarker());
+        case 'v': return go(() => C.toggleEnable());
+        default:
+      }
+    }
+  };
+
+  /* ---------- menu-definities ---------- */
+  VC.menuDefs = () => {
+    const C = VC.cmd;
+    const hasSel = () => VC.selIds().length > 0;
+    return [
+      { label: 'Bestand', items: [
+        { label: 'Nieuw project…', cmd: 'newProject' }, { label: 'Importeer media…', sc: '⌘I', cmd: 'import' }, 'sep',
+        { label: 'Projecteigenschappen…', cmd: 'projectProps' }, 'sep', { label: 'Deel (exporteer)…', sc: '⌘E', cmd: 'share' }] },
+      { label: 'Wijzig', items: [
+        { label: 'Ongedaan maken', sc: '⌘Z', cmd: 'undo' }, { label: 'Opnieuw', sc: '⇧⌘Z', cmd: 'redo' }, 'sep',
+        { label: 'Knip', sc: '⌘X', cmd: 'cut', enabled: hasSel }, { label: 'Kopieer', sc: '⌘C', cmd: 'copy', enabled: hasSel }, { label: 'Plak', sc: '⌘V', cmd: 'paste' }, 'sep',
+        { label: 'Selecteer alles', sc: '⌘A', cmd: 'selectAll' }, { label: 'Deselecteer', sc: 'Esc', cmd: 'deselect' }, 'sep',
+        { label: 'Verwijder (ripple)', sc: '⌫', cmd: 'deleteSel' }] },
+      { label: 'Trim', items: [
+        { label: 'Splits op afspeelkop', sc: '⌘B', cmd: 'split' }, 'sep',
+        { label: 'Trim begin tot afspeelkop', cmd: 'trimToPlayhead', args: ['L'] }, { label: 'Trim einde tot afspeelkop', cmd: 'trimToPlayhead', args: ['R'] }] },
+      { label: 'Markeer', items: [
+        { label: 'Bereik begin', sc: 'I', cmd: 'markIn' }, { label: 'Bereik einde', sc: 'O', cmd: 'markOut' }, { label: 'Selecteer clip als bereik', sc: 'X', cmd: 'selectClipRange' },
+        { label: 'Wis bereik', sc: '⌥X', cmd: 'clearRange' }, 'sep', { label: 'Voeg marker toe', sc: 'M', cmd: 'addMarker' }] },
+      { label: 'Clip', items: [
+        { label: 'Voeg toe aan einde', sc: 'E', cmd: 'append' }, { label: 'Voeg in', sc: 'W', cmd: 'insert' }, { label: 'Verbind met storyline', sc: 'Q', cmd: 'connect' }, { label: 'Overschrijf', sc: 'D', cmd: 'overwrite' }, 'sep',
+        { label: 'Voeg Cross Dissolve toe', sc: '⌘T', cmd: 'addTransition' }, { label: 'Basis-titel toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[0]] }, { label: '@Vroonphoto-credit toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[6]] }, 'sep',
+        { label: 'Audio losmaken', sc: '⇧⌘S', cmd: 'detachAudio', enabled: hasSel }, { label: 'Clip aan/uit', sc: 'V', cmd: 'toggleEnable', enabled: hasSel }, 'sep',
+        { label: 'Snelheid 50% (slow-mo)', cmd: 'setSpeed', args: [0.5] }, { label: 'Snelheid normaal', cmd: 'setSpeed', args: [1] }, { label: 'Snelheid 200%', cmd: 'setSpeed', args: [2] }, { label: 'Snelheid 400%', cmd: 'setSpeed', args: [4] }] },
+      { label: 'Wijzig clip', items: [
+        { label: 'Herstel transformatie', cmd: 'resetTransform', enabled: hasSel }, { label: 'Herstel kleur & effecten', cmd: 'resetColor', enabled: hasSel }] },
+      { label: 'Weergave', items: [
+        { label: 'Skimmen', sc: 'S', cmd: 'toggleSkim' }, { label: 'Uitlijnen', sc: 'N', cmd: 'toggleSnap' }, { label: 'Veilig kader', cmd: 'toggleSafe' }, 'sep',
+        { label: 'Zoom in', sc: '⌘+', cmd: 'zoomIn' }, { label: 'Zoom uit', sc: '⌘−', cmd: 'zoomOut' }, { label: 'Tijdlijn passend', sc: '⇧Z', cmd: 'zoomFit' }, 'sep',
+        { label: 'Herhalen', sc: '⌘L', cmd: 'toggleLoop' }] },
+      { label: 'Venster', items: [
+        { label: 'Browser tonen/verbergen', sc: '⌘1', cmd: 'toggleBrowser' }, { label: 'Inspector tonen/verbergen', sc: '⌘4', cmd: 'toggleInspector' }, 'sep',
+        { label: 'Media', cmd: 'showTab', args: ['media'] }, { label: 'Titels', cmd: 'showTab', args: ['titles'] }, { label: 'Generators', cmd: 'showTab', args: ['gens'] },
+        { label: 'Effecten', cmd: 'showTab', args: ['effects'] }, { label: 'Overgangen', cmd: 'showTab', args: ['trans'] }] },
+      { label: 'Help', items: [{ label: 'Sneltoetsen', cmd: 'help' }, { label: 'Over VroonCut Pro', cmd: 'about' }] }
+    ];
+  };
+})();
