@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.1.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.1.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.1.1';
-import { MultiTrackManager } from './multitrack.js?v=2.1.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.1.2';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.1.2';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.1.2';
+import { MultiTrackManager } from './multitrack.js?v=2.1.2';
 
 const PRESETS = {
   flitsend: {
@@ -456,6 +456,7 @@ class FlitsCutApp {
       btnDeleteClip: document.getElementById('btnDeleteClip'),
       btnAddVideoClip: document.getElementById('btnAddVideoClip'),
       btnAddAudioClip: document.getElementById('btnAddAudioClip'),
+      timelineTransitionSelect: document.getElementById('timelineTransitionSelect'),
       extraVideoInput: document.getElementById('extraVideoInput'),
       extraAudioInput: document.getElementById('extraAudioInput'),
       btnTimelineZoomIn: document.getElementById('btnTimelineZoomIn'),
@@ -550,14 +551,25 @@ class FlitsCutApp {
       });
     });
 
-    // LumaFusion Transition Type chips
-    document.querySelectorAll('.chip[data-transtype]').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        document.querySelectorAll('.chip[data-transtype]').forEach((c) => c.classList.remove('active'));
-        chip.classList.add('active');
-        this.state.transType = parseInt(chip.dataset.transtype, 10) || 0;
-        this.needsRender = true;
+    // LumaFusion Transition Type chips & timeline dropdown (kept in sync)
+    const setTransType = (val) => {
+      const t = parseInt(val, 10) || 0;
+      this.state.transType = t;
+      document.querySelectorAll('.chip[data-transtype]').forEach((c) => {
+        c.classList.toggle('active', parseInt(c.dataset.transtype, 10) === t);
       });
+      if (this.el.timelineTransitionSelect) {
+        this.el.timelineTransitionSelect.value = String(t);
+      }
+      this.needsRender = true;
+    };
+
+    document.querySelectorAll('.chip[data-transtype]').forEach((chip) => {
+      chip.addEventListener('click', () => setTransType(chip.dataset.transtype));
+    });
+
+    this.el.timelineTransitionSelect?.addEventListener('change', (e) => {
+      setTransType(e.target.value);
     });
 
     // Segment Audio Modal (Double-click on timeline segment)
@@ -2230,7 +2242,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.1.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.1.2').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
