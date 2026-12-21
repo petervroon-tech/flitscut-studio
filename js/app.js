@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.4';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.4';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.4';
-import { MultiTrackManager } from './multitrack.js?v=2.0.4';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.5';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.5';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.5';
+import { MultiTrackManager } from './multitrack.js?v=2.0.5';
 
 const PRESETS = {
   flitsend: {
@@ -1155,7 +1155,8 @@ class FlitsCutApp {
       };
 
       applyResolution();
-      this.video.addEventListener('loadeddata', applyResolution, { once: true });
+      this.video.addEventListener('loadeddata', () => { applyResolution(); this.needsRender = true; }, { once: true });
+      this.video.addEventListener('canplay', () => { this.needsRender = true; });
       this.video.addEventListener('resize', applyResolution);
       this.video.addEventListener('seeked', () => { this.needsRender = true; });
 
@@ -1976,7 +1977,8 @@ class FlitsCutApp {
           }
         }
 
-        if (!this.video.paused || this.needsRender) {
+        if (!this.video.paused || this.needsRender || (now - (this._lastPausedRender || 0) > 120)) {
+          this._lastPausedRender = now;
           const impulse = this._computeImpulse(t);
           const crossfade = this._computeCrossfade(t);
           this.state.keepPrevFrame = this.highlightSegments.length > 1;
@@ -2181,7 +2183,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.4').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.5').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
