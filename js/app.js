@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.5';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.5';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.5';
-import { MultiTrackManager } from './multitrack.js?v=2.0.5';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.6';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.6';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.6';
+import { MultiTrackManager } from './multitrack.js?v=2.0.6';
 
 const PRESETS = {
   flitsend: {
@@ -1922,6 +1922,17 @@ class FlitsCutApp {
             }
           }
 
+          // Ensure any imported clip fills the canvas centered without distortion
+          const cw = this.canvas.width || 1280;
+          const ch = this.canvas.height || 720;
+          const vw = activeClip.mediaEl.videoWidth || cw;
+          const vh = activeClip.mediaEl.videoHeight || ch;
+          const srcAspect = vw / Math.max(1, vh);
+          const dstAspect = cw / Math.max(1, ch);
+          this.state.cropScale = srcAspect > dstAspect
+            ? [dstAspect / srcAspect, 1.0]
+            : [1.0, srcAspect / dstAspect];
+
           this.state.keepPrevFrame = true;
           const impulse = this._computeImpulse(this.timelineTime);
           const overlay = this._renderSocialOverlay(this.timelineTime);
@@ -2183,7 +2194,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.5').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.6').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
