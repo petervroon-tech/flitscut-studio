@@ -230,10 +230,21 @@
         body.append(this.sect('Bijsnijden', [s('Links', 'cropL', 0, 90, 1, 0), s('Rechts', 'cropR', 0, 90, 1, 0), s('Boven', 'cropT', 0, 90, 1, 0), s('Onder', 'cropB', 0, 90, 1, 0)], false));
       }
       if (c.kind === 'video' || c.kind === 'audio') {
+        const rev = el('input', { type: 'checkbox' }); rev.checked = !!c.reverse;
+        rev.addEventListener('change', () => { VC.cmd.setReverse(rev.checked); });
         body.append(this.sect('Snelheid', [VC.sliderRow('Snelheid (×)', {
           min: 0.1, max: 8, step: 0.05, def: 1, get: () => c.speed,
           set: (v) => this.edit((cc) => { P.setSpeed(cc.id, v); }, 'speed')
-        })]));
+        }), c.kind === 'video' ? el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Omgekeerd' }), el('label', null, rev, ' Achterstevoren afspelen')) : null,
+        c.kind === 'video' ? el('div', { class: 'hint', text: 'Omgekeerd afspelen is stotteriger dan normaal en heeft geen geluid.' }) : null]));
+        if (c.kind === 'video') {
+          body.append(this.sect('Stabilisatie', [
+            el('div', { class: 'hint', text: c.stabilized ? 'Deze clip is gestabiliseerd (keyframes op Positie X/Y).' : 'Analyseert het beeld en compenseert trillingen van een handcamera.' }),
+            el('div', { style: { display: 'flex', gap: '6px', marginTop: '6px' } },
+              el('button', { class: 'btn primary', text: c.stabilized ? 'Opnieuw stabiliseren…' : 'Stabiliseer…', onclick: () => VC.cmd.stabilize() }),
+              c.stabilized ? el('button', { class: 'btn', text: 'Herstel', onclick: () => VC.cmd.unstabilize() }) : null)
+          ], false));
+        }
       }
       body.append(this.sect('Beeld-fade', [s('Fade in (s)', 'vFadeIn', 0, 5, 0.1, 0), s('Fade uit (s)', 'vFadeOut', 0, 5, 0.1, 0)], false));
     },
@@ -297,6 +308,14 @@
         el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Dempen' }), mute)
       ]));
       body.append(this.sect('Fades', [s('Fade in (s)', 'fadeIn', 0, 10, 0.1, 0), s('Fade uit (s)', 'fadeOut', 0, 10, 0.1, 0)]));
+      const eqSel = el('select');
+      eqSel.append(el('option', { value: '', text: 'Kies een preset…' }));
+      [['Spraak (helder)', [-3, 2, 4]], ['Warm', [4, 1, -3]], ['Bas-boost', [8, 0, 0]], ['Telefoon', [-12, 6, -8]], ['Vlak', [0, 0, 0]]].forEach(([n, v]) => eqSel.append(el('option', { value: v.join(','), text: n })));
+      eqSel.addEventListener('change', () => { if (!eqSel.value) return; const v = eqSel.value.split(',').map(Number); this.edit((cc) => { cc.eq = v.slice(); }); this.render(); });
+      body.append(this.sect('Equalizer', [
+        el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Preset' }), eqSel),
+        s('Bas (dB)', 'eq.0', -12, 12, 0.5, 0), s('Midden (dB)', 'eq.1', -12, 12, 0.5, 0), s('Hoog (dB)', 'eq.2', -12, 12, 0.5, 0)
+      ]));
       body.append(this.sect('Audioverbetering', [
         s('Ruisverwijdering', 'noiseRemoval', 0, 100, 1, 0),
         el('div', { class: 'hint', text: 'Filtert bromgeluid (laag) en sis (hoog). Hoger = sterkere filtering.' })

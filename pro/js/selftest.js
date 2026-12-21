@@ -258,6 +258,106 @@
       VC.Timeline._render();
       ok(document.querySelectorAll('.kfdot').length >= 1, 'keyframe-stip op de tijdlijn');
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
+    } else if (mode === 'tools2') {
+      // --- reverse (model) ---
+      const A = P.addAsset({ kind: 'video', name: 'fake', duration: 10, width: 1280, height: 720, url: 'x', thumbs: [], hasAudio: true });
+      const r1 = P.appendClip(VC.clipFromAsset(A)); r1.duration = 4; r1.srcIn = 1;
+      ok(r1.reverse === false && r1.stabilized === false && r1.eq.length === 3, 'nieuwe clip-defaults (reverse/stabilized/eq)');
+      P.setProps([r1.id], (c) => { c.reverse = true; });
+      const as = P.assets[A.id || A];
+      const aid = r1.assetId, aa = P.assets[aid];
+      ok(Math.abs(VC.srcTime(P.clip(r1.id), 0, aa) - 5) < 1e-6, 'reverse: begin clip = einde bron (5)');
+      ok(Math.abs(VC.srcTime(P.clip(r1.id), 4, aa) - 1) < 1e-6, 'reverse: einde clip = begin bron (1)');
+      ok(Math.abs(VC.srcTime(P.clip(r1.id), 1, aa) - 4) < 1e-6, 'reverse: t=1 -> bron 4');
+      P.split(1, [r1.id]);
+      const L = P.clip(P.storyline[0]), R = P.clip(P.storyline[1]);
+      log('split reverse', 'L', L.srcIn, L.duration, 'R', R.srcIn, R.duration);
+      ok(Math.abs(VC.srcTime(L, 0, aa) - 5) < 1e-6 && Math.abs(VC.srcTime(L, 1, aa) - 4) < 1e-6, 'reverse split: links loopt 5 -> 4');
+      ok(Math.abs(VC.srcTime(R, 1, aa) - 4) < 1e-6 && Math.abs(VC.srcTime(R, 4, aa) - 1) < 1e-6, 'reverse split: rechts loopt 4 -> 1 (naadloos)');
+      P.undo(); P.undo();
+      // --- SRT ---
+      const srt = '1\r\n00:00:01,000 --> 00:00:03,500\r\nHallo wereld\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\nRegel een\r\nRegel twee\r\n';
+      const items = VC.parseSRT(srt);
+      ok(items.length === 2 && Math.abs(items[0].end - 3.5) < 1e-6 && items[1].text === 'Regel een\nRegel twee', 'parseSRT');
+      const cl = P.addCaptions(items);
+      const back = VC.parseSRT(VC.toSRT(cl));
+      ok(back.length === 2 && Math.abs(back[1].start - 4) < 1e-6 && back[1].text === items[1].text, 'toSRT roundtrip');
+      ok(cl.length === 2 && cl.every((c) => c.kind === 'title' && c.titleStyle === 'cinema' || c.style === 'cinema' || (c.title && c.title.style === 'cinema')), 'addCaptions maakt ondertitel-clips');
+      log('caption clip sample', JSON.stringify(cl[0]).slice(0, 300));
+      ok(cl.length === 2 && cl[0].start === 1 && Math.abs(cl[0].duration - 2.5) < 1e-6, 'ondertitel op juiste tijd/duur');
+      // --- estimateShift ---
+      let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const W = 160, H = 90; const big = new Float32Array((W + 40) * (H + 40));
+      for (let y = 0; y < H + 40; y++) for (let x = 0; x < W + 40; x++) big[y * (W + 40) + x] = 128 + 60 * Math.sin(x * 0.3 + Math.sin(y * 0.11) * 2) * Math.cos(y * 0.23) + rnd() * 20;
+      const crop = (ox, oy) => { const o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = big[(y + oy) * (W + 40) + x + ox]; return o; };
+      const s0 = crop(20, 20), s1 = crop(17, 23); // inhoud verschuift +3 in x, -3 in y
+      const sh = VC.estimateShift(s0, s1, W, H, 8);
+      log('estimateShift', sh[0].toFixed(2), sh[1].toFixed(2));
+      ok(Math.abs(sh[0] - 3) < 0.6 && Math.abs(sh[1] + 3) < 0.6, 'estimateShift vindt bekende verschuiving');
+      const sm = VC.smoothPath([[0, 0], [10, 0], [0, 0], [10, 0], [0, 0], [10, 0], [0, 0]], 2);
+      ok(sm.length === 7 && Math.abs(sm[3][0] - 5) < 3, 'smoothPath dempt trilling');
+      // --- video: stabilisatie, EQ, afspelen ---
+      P.assets = {}; P.clips = []; P.storyline = [];
+      const mkJit = async (secs) => {
+        const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const g = cv.getContext('2d');
+        const stream = cv.captureStream(30); const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' }); const ch = [];
+        rec.ondataavailable = (e) => e.data.size && ch.push(e.data); const done = new Promise((r) => { rec.onstop = r; }); rec.start(100);
+        let s2 = 777; const rn = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; };
+        const dots = []; for (let i = 0; i < 260; i++) dots.push([rn() * 900 - 130, rn() * 600 - 120, 6 + rn() * 26, Math.floor(rn() * 360)]);
+        const jit = (t) => [Math.round(14 * Math.sin(t * 6.3) + 6 * Math.sin(t * 15)), Math.round(10 * Math.cos(t * 5.1))];
+        const t0 = performance.now(); const trace = [];
+        await new Promise((res) => { (function f() { const t = (performance.now() - t0) / 1000; const j = jit(t); g.fillStyle = '#222'; g.fillRect(0, 0, 640, 360);
+          dots.forEach((d) => { g.fillStyle = 'hsl(' + d[3] + ',70%,55%)'; g.fillRect(d[0] + j[0], d[1] + j[1], d[2], d[2]); }); trace.push([t, j[0], j[1]]);
+          if (t < secs) setTimeout(f, 16); else res(); })(); });
+        rec.stop(); await done;
+        return { file: new File([new Blob(ch, { type: 'video/webm' })], 'jit.webm', { type: 'video/webm' }), trace };
+      };
+      const jv = await mkJit(3.0);
+      await C.importFiles([jv.file]); await VC.wait(500);
+      const id0 = Object.keys(P.assets)[0]; C.selectAsset(id0); C.append(); await VC.wait(1200);
+      const clipId = P.storyline[0]; const ca = P.clip(clipId);
+      log('clip duur', ca.duration.toFixed(2));
+      ok(ca.duration > 1.5, 'trillende testvideo geladen');
+      const res = await VC.Stabilizer.run(clipId, { smooth: 0.8, onProgress: () => {} });
+      ok(res && res.D.length > 10, 'Stabilizer.run levert pad');
+      const cs = P.clip(clipId);
+      ok(cs.stabilized === true && cs.keys.posX && cs.keys.posX.length === res.D.length, 'stabilizer schreef keyframes + zoom');
+      log('scale na stab', cs.scale);
+      // correlatie met echte trilling (video-tijd ~ opname-tijd)
+      const tr = jv.trace; const at = (t) => { let b = tr[0]; for (const q of tr) if (Math.abs(q[0] - t) < Math.abs(b[0] - t)) b = q; return b; };
+      const xs = [], ds = [];
+      res.times.forEach((t, i) => { const q = at(t); xs.push(q[1]); ds.push(res.D[i][0]); });
+      const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+      const mx = mean(xs), md = mean(ds); let nu = 0, dx2 = 0, dd2 = 0;
+      xs.forEach((v, i) => { nu += (v - mx) * (ds[i] - md); dx2 += (v - mx) ** 2; dd2 += (ds[i] - md) ** 2; });
+      const corr = nu / Math.sqrt(dx2 * dd2 + 1e-9);
+      log('correlatie trilling x', corr.toFixed(3));
+      ok(Math.abs(corr) > 0.7, 'gemeten pad correleert met echte trilling');
+      const sdev = (a) => Math.sqrt(mean(a.map((v) => (v - mean(a)) ** 2)));
+      const resid = res.D.map((d, i) => d[0] - res.S[i][0]);
+      log('std ruw', sdev(ds).toFixed(2), 'std rest', sdev(res.S.map((s) => s[0])).toFixed(2));
+      ok(sdev(res.S.map((s) => s[0])) < sdev(ds) * 0.7, 'gladde baan is rustiger dan ruwe baan');
+      C.unstabilize && C.unstabilize();
+      // EQ + audio-keten
+      P.setProps([clipId], (c) => { c.eq = [6, -3, 4]; });
+      E.unlock(); E.seek(0.2); E.play(); await VC.wait(1200);
+      const sl = E.slots.find((s) => s.clipId === clipId && s.chain);
+      ok(!!sl, 'audio-keten aanwezig voor clip');
+      if (sl) {
+        log('eq gains', sl.chain.eqLow.gain.value.toFixed(2), sl.chain.eqMid.gain.value.toFixed(2), sl.chain.eqHigh.gain.value.toFixed(2));
+        ok(Math.abs(sl.chain.eqLow.gain.value - 6) < 0.5 && Math.abs(sl.chain.eqMid.gain.value + 3) < 0.5 && Math.abs(sl.chain.eqHigh.gain.value - 4) < 0.5, 'EQ-waardes bereiken audio-keten');
+      }
+      E.pause();
+      // omgekeerd: beeld klopt (geen crash, laag aanwezig)
+      P.setProps([clipId], (c) => { c.reverse = true; });
+      E.seek(0.5); await VC.wait(900); E._render(E.time);
+      ok(E.layersAt(0.5).length >= 1, 'omgekeerde clip geeft beeldlaag');
+      // inspector
+      VC.setSel([clipId]); VC.Inspector.render();
+      const html = document.getElementById('inspector') ? document.getElementById('inspector').innerHTML : document.body.innerHTML;
+      ok(/Omgekeerd/.test(html), 'inspector toont Omgekeerd');
+      ok(/Stabilisatie/.test(html), 'inspector toont Stabilisatie');
+      log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
       const fa = await makeVideo('#d02020', 'A', 2.2), fb = await makeVideo('#2040d0', 'B', 2.2);

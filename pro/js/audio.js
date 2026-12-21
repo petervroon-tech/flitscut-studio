@@ -35,12 +35,15 @@
       const src = ctx.createMediaElementSource(el);
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 10; hp.Q.value = 0.7;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 22000; lp.Q.value = 0.7;
+      const eqLow = ctx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 120; eqLow.gain.value = 0;
+      const eqMid = ctx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 1200; eqMid.Q.value = 0.9; eqMid.gain.value = 0;
+      const eqHigh = ctx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 6000; eqHigh.gain.value = 0;
       const gain = ctx.createGain(); gain.gain.value = 0;
       let pan = null;
       if (ctx.createStereoPanner) pan = ctx.createStereoPanner();
-      src.connect(hp); hp.connect(lp); lp.connect(gain);
+      src.connect(hp); hp.connect(lp); lp.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(gain);
       if (pan) { gain.connect(pan); pan.connect(this.master); } else gain.connect(this.master);
-      return { src, hp, lp, gain, pan };
+      return { src, hp, lp, eqLow, eqMid, eqHigh, gain, pan };
     },
 
     /** Niveau 0..1 (RMS) voor de meter. */

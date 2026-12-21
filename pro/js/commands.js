@@ -163,6 +163,118 @@
     },
     resetColor() { const ids = VC.selIds(); if (ids.length) P().setProps(ids, (c) => { c.color = VC.defaultColor(); c.effects = []; }); },
 
+    /* ---------- omgekeerd, stabilisatie, ondertitels ---------- */
+    setReverse(on) {
+      const ids = VC.selIds().filter((id) => P().clip(id).kind === 'video');
+      if (!ids.length) return;
+      VC.Inspector._self = true;
+      P().setProps(ids, (c) => { c.reverse = on; if (on) c.audioMuted = c.audioMuted; });
+      VC.Inspector._self = false;
+      VC.toast(on ? 'Omgekeerd afspelen aan (zonder geluid)' : 'Omgekeerd afspelen uit');
+    },
+    toggleReverse() {
+      const c = VC.selClips().find((x) => x.kind === 'video');
+      if (!c) { VC.toast('Selecteer eerst een videoclip.'); return; }
+      this.setReverse(!c.reverse); VC.Inspector.render();
+    },
+
+    stabilize() {
+      const c = VC.selClips().find((x) => x.kind === 'video' && P().assets[x.assetId]);
+      if (!c) { VC.toast('Selecteer eerst een videoclip.'); return; }
+      if (c.duration > 75) { VC.toast('Stabiliseren kan tot 75 seconden per clip. Splits de clip eerst.'); return; }
+      E().pause();
+      let cancel = false;
+      const bar = el('i');
+      const st = el('p', { text: 'Beeld wordt geanalyseerd…' });
+      const mod = VC.modal({
+        title: 'Stabiliseren', sticky: true,
+        body: [st, el('div', { class: 'progress' }, bar), el('p', { class: 'hint', text: 'De clip wordt iets ingezoomd (10%) om randen te verbergen. Dit kan even duren.' })],
+        buttons: [{ label: 'Annuleer', action: () => { cancel = true; } }]
+      });
+      VC.Stabilizer.run(c.id, {
+        smooth: 0.8,
+        onProgress: (f) => { bar.style.width = Math.round(f * 100) + '%'; st.textContent = `Beeld wordt geanalyseerd… ${Math.round(f * 100)}%`; },
+        shouldCancel: () => cancel
+      }).then((r) => {
+        mod.close();
+        if (r) { VC.toast('Stabilisatie toegepast'); VC.Inspector.render(); VC.Timeline.render(); } else VC.toast('Stabiliseren geannuleerd');
+      }).catch((err) => { mod.close(); VC.toast('Stabiliseren mislukt: ' + err.message, 5000); });
+    },
+    unstabilize() {
+      const ids = VC.selIds();
+      P().setProps(ids, (c) => { if (c.keys) { delete c.keys.posX; delete c.keys.posY; } if (c.stabilized) { c.scale = Math.round(c.scale / 1.1 * 10) / 10; c.stabilized = false; } });
+      VC.Inspector.render();
+    },
+
+    addSubtitle() {
+      const t = el('input', { type: 'text', placeholder: 'Typ de ondertitel…' });
+      const dur = el('input', { type: 'number', value: 2.5, min: 0.5, max: 20, step: 0.5 });
+      const start = E().time;
+      VC.modal({
+        title: 'Ondertitel toevoegen',
+        body: [el('p', { class: 'hint', text: 'Wordt geplaatst op de afspeelkop (' + VC.fmtTC(start, P().fps) + ').' }),
+          el('div', { class: 'mrow' }, el('span', { text: 'Tekst' }), t), el('div', { class: 'mrow' }, el('span', { text: 'Duur (s)' }), dur)],
+        buttons: [{ label: 'Annuleer' }, {
+          label: 'Toevoegen', primary: true,
+          action: () => { const txt = t.value.trim(); if (!txt) return false; const cl = P().addCaptions([{ start, end: start + (+dur.value || 2.5), text: txt }]); VC.setSel(cl.map((c) => c.id)); }
+        }]
+      });
+      setTimeout(() => t.focus(), 60);
+    },
+    importSRT() { VC.$('#srtInput').click(); },
+    async importSRTFile(file) {
+      const items = VC.parseSRT(await file.text());
+      if (!items.length) { VC.toast('Geen ondertitels gevonden in dit bestand.'); return; }
+      const cl = P().addCaptions(items);
+      VC.toast(cl.length + ' ondertitels geïmporteerd');
+      S.sel = new Set(); VC.bus.emit('selection');
+    },
+    exportSRT() {
+      const caps = P().clips.filter((c) => c.kind === 'title' && c.title && c.title.style === 'cinema');
+      if (!caps.length) { VC.toast('Er zijn geen ondertitels (titels in de stijl "Ondertitel").'); return; }
+      VC.download(new Blob([VC.toSRT(caps)], { type: 'text/plain' }), '@Vroonphoto-ondertitels.srt');
+      VC.toast(caps.length + ' ondertitels geëxporteerd (.srt)');
+    },
+    autoSubtitles() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { VC.toast('Spraakherkenning wordt niet ondersteund in deze browser (probeer Safari of Chrome).', 4500); return; }
+      const lang = el('select');
+      [['nl-NL', 'Nederlands'], ['en-US', 'English'], ['de-DE', 'Deutsch'], ['fr-FR', 'Français'], ['es-ES', 'Español']].forEach(([v, t]) => lang.append(el('option', { value: v, text: t })));
+      const st = el('p', { class: 'hint', text: 'Experimenteel: de clip wordt hardop afgespeeld en je microfoon luistert mee. Zet het volume hoger en houd het stil in de ruimte. Tijden zijn bij benadering — pas ze daarna zo nodig aan.' });
+      let rec = null, running = false, lastEnd = 0, count = 0;
+      const stop = () => { running = false; try { rec && rec.stop(); } catch (e) { /* */ } E().pause(); };
+      const mod = VC.modal({
+        title: 'Auto-ondertitels (experimenteel)', sticky: true,
+        body: [st, el('div', { class: 'mrow' }, el('span', { text: 'Taal' }), lang)],
+        buttons: [{ label: 'Sluit', action: () => { stop(); } }, {
+          label: 'Start', primary: true, keep: true,
+          action: (api) => {
+            if (running) return false;
+            running = true; lastEnd = E().time; count = 0;
+            rec = new SR(); rec.lang = lang.value; rec.continuous = true; rec.interimResults = false;
+            const batch = [];
+            rec.onresult = (ev) => {
+              for (let i = ev.resultIndex; i < ev.results.length; i++) {
+                if (!ev.results[i].isFinal) continue;
+                const txt = ev.results[i][0].transcript.trim();
+                if (!txt) continue;
+                const now = E().time, words = txt.split(/\s+/).length;
+                const d = VC.clamp(words * 0.42, 1.2, 6);
+                const start = Math.max(lastEnd, now - d - 0.3), end = Math.max(start + 1, now);
+                P().addCaptions([{ start, end, text: txt }]);
+                lastEnd = end; count++;
+                st.textContent = `Herkend: ${count} ondertitels… "${txt.slice(0, 40)}"`;
+              }
+            };
+            rec.onerror = (ev) => { st.textContent = 'Fout: ' + (ev.error || 'onbekend') + (ev.error === 'not-allowed' ? ' — geef toegang tot de microfoon.' : ''); stop(); };
+            rec.onend = () => { if (running) { try { rec.start(); } catch (e) { /* */ } } };
+            try { rec.start(); E().play(); st.textContent = 'Luistert… (afspelen is gestart)'; } catch (e) { st.textContent = 'Kon niet starten: ' + e.message; running = false; }
+            return false;
+          }
+        }]
+      });
+    },
+
     /* ---------- extra bewerkingstools ---------- */
     freezeFrame() {
       const p = P(), t = E().time;
@@ -492,7 +604,7 @@
         ['Ongedaan / opnieuw', '⌘Z / ⇧⌘Z'], ['Kopiëren / plakken / knippen', '⌘C / ⌘V / ⌘X'], ['Alles selecteren', '⌘A'],
         ['Bereik begin / einde', 'I / O'], ['Clip als bereik', 'X'], ['Marker toevoegen', 'M'], ['Clip aan/uit', 'V'],
         ['Skimmen aan/uit', 'S'], ['Uitlijnen aan/uit', 'N'], ['Overgang toevoegen', '⌘T'], ['Audio losmaken', '⇧⌘S'],
-        ['Stilstaand beeld', '⌥F'], ['Dupliceer clip', '⌘D'], ['Slip (bronbeelden verschuiven)', 'T + sleep'], ['Inzoomen / uitzoomen', '⌘+ / ⌘−'], ['Tijdlijn passend', '⇧Z'], ['Importeren', '⌘I'], ['Delen', '⌘E']
+        ['Stilstaand beeld', '⌥F'], ['Omgekeerd / Stabiliseer / Ondertitels', 'menu Clip'], ['Dupliceer clip', '⌘D'], ['Slip (bronbeelden verschuiven)', 'T + sleep'], ['Inzoomen / uitzoomen', '⌘+ / ⌘−'], ['Tijdlijn passend', '⇧Z'], ['Importeren', '⌘I'], ['Delen', '⌘E']
       ];
       VC.modal({
         title: 'Sneltoetsen', wide: true,
@@ -605,8 +717,9 @@
       { label: 'Clip', items: [
         { label: 'Voeg toe aan einde', sc: 'E', cmd: 'append' }, { label: 'Voeg in', sc: 'W', cmd: 'insert' }, { label: 'Verbind met storyline', sc: 'Q', cmd: 'connect' }, { label: 'Overschrijf', sc: 'D', cmd: 'overwrite' }, 'sep',
         { label: 'Voeg Cross Dissolve toe', sc: '⌘T', cmd: 'addTransition' }, { label: 'Basis-titel toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[0]] }, { label: '@Vroonphoto-credit toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[6]] }, 'sep',
-        { label: 'Stilstaand beeld (freeze frame)', sc: '⌥F', cmd: 'freezeFrame' }, { label: 'Dupliceer', sc: '⌘D', cmd: 'duplicate', enabled: hasSel }, 'sep',
+        { label: 'Stilstaand beeld (freeze frame)', sc: '⌥F', cmd: 'freezeFrame' }, { label: 'Omgekeerd afspelen aan/uit', cmd: 'toggleReverse', enabled: hasSel }, { label: 'Stabiliseer…', cmd: 'stabilize', enabled: hasSel }, { label: 'Dupliceer', sc: '⌘D', cmd: 'duplicate', enabled: hasSel }, 'sep',
         { label: 'Verwijder stiltes…', cmd: 'removeSilence', enabled: hasSel }, { label: 'Markers op beats', cmd: 'beatMarkers', enabled: hasSel }, { label: 'Splits op markers', cmd: 'splitAtMarkers' }, { label: 'Wis alle markers', cmd: 'clearMarkers' }, 'sep',
+        { label: 'Ondertitel toevoegen…', cmd: 'addSubtitle' }, { label: 'Importeer ondertitels (.srt)…', cmd: 'importSRT' }, { label: 'Exporteer ondertitels (.srt)', cmd: 'exportSRT' }, { label: 'Auto-ondertitels (experimenteel)…', cmd: 'autoSubtitles' }, 'sep',
         { label: 'Audio losmaken', sc: '⇧⌘S', cmd: 'detachAudio', enabled: hasSel }, { label: 'Clip aan/uit', sc: 'V', cmd: 'toggleEnable', enabled: hasSel }, 'sep',
         { label: 'Snelheid 50% (slow-mo)', cmd: 'setSpeed', args: [0.5] }, { label: 'Snelheid normaal', cmd: 'setSpeed', args: [1] }, { label: 'Snelheid 200%', cmd: 'setSpeed', args: [2] }, { label: 'Snelheid 400%', cmd: 'setSpeed', args: [4] }] },
       { label: 'Wijzig clip', items: [

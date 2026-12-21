@@ -74,7 +74,7 @@
       vFadeIn: 0, vFadeOut: 0,
       color: VC.defaultColor(), effects: [],
       volume: 0, pan: 0, fadeIn: 0, fadeOut: 0, noiseRemoval: 0, audioMuted: false,
-      flipH: false, flipV: false, freeze: false, keys: {},
+      flipH: false, flipV: false, freeze: false, reverse: false, stabilized: false, eq: [0, 0, 0], keys: {},
       title: null, gen: null
     }, o);
   };
@@ -185,7 +185,7 @@
 
   /** Bron-tijd van een clip op tijdlijntijd t (geklemd). */
   VC.srcTime = function (c, t, asset) {
-    let s = c.freeze ? c.srcIn : c.srcIn + (t - c.start) * c.speed;
+    let s = c.freeze ? c.srcIn : (c.reverse ? c.srcIn + (c.duration - (t - c.start)) * c.speed : c.srcIn + (t - c.start) * c.speed);
     const d = asset && asset.duration ? asset.duration : Infinity;
     return clamp(s, 0, Math.max(0, d - 0.001));
   };
@@ -218,6 +218,34 @@
       default: // dissolve
         if (role === 'in') L.alpha *= e;
     }
+  };
+
+  /* ---------- ondertitels (SRT) ---------- */
+  const srtT = (t) => {
+    t = Math.max(0, t);
+    const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = Math.floor(t) % 60, ms = Math.round((t - Math.floor(t)) * 1000);
+    const p = (n, l) => String(n).padStart(l || 2, '0');
+    return `${p(h)}:${p(m)}:${p(s2)},${p(ms, 3)}`;
+  };
+  VC.parseSRT = function (text) {
+    const out = [];
+    const blocks = String(text).replace(/\r/g, '').split(/\n\s*\n/);
+    const tm = /(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/;
+    blocks.forEach((b) => {
+      const lines = b.trim().split('\n');
+      const i = lines.findIndex((l) => tm.test(l));
+      if (i < 0) return;
+      const m = tm.exec(lines[i]);
+      const a = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length);
+      const e = (+m[5]) * 3600 + (+m[6]) * 60 + (+m[7]) + (+m[8]) / Math.pow(10, m[8].length);
+      const txt = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+      if (txt && e > a) out.push({ start: a, end: e, text: txt });
+    });
+    return out;
+  };
+  VC.toSRT = function (clips) {
+    return clips.slice().sort((a, b) => a.start - b.start).map((c, i) =>
+      `${i + 1}\n${srtT(c.start)} --> ${srtT(c.start + c.duration)}\n${(c.title && c.title.text) || ''}\n`).join('\n');
   };
 
   VC.Project = class Project {
@@ -408,8 +436,10 @@
       const right = VC.deepClone(c);
       right.id = this.uid('c');
       const off = t - c.start;
-      right.srcIn = c.srcIn + off * c.speed;
-      right.duration = c.duration - off;
+      const rDur = c.duration - off;
+      if (c.reverse) { right.srcIn = c.srcIn; c.srcIn = c.srcIn + rDur * c.speed; }
+      else right.srcIn = c.srcIn + off * c.speed;
+      right.duration = rDur;
       right.transIn = null; right.start = t;
       right.fadeIn = 0; right.vFadeIn = 0;
       c.fadeOut = 0; c.vFadeOut = 0;
@@ -484,6 +514,21 @@
       const limited = a && (a.kind === 'video' || a.kind === 'audio') && !c.freeze;
       const maxSrc = limited ? a.duration : Infinity;
       let d = delta;
+      if (c.reverse && !c.freeze) {
+        if (edge === 'L') {
+          d = Math.min(d, c.duration - 0.1);
+          if (limited) d = Math.max(d, -(maxSrc - (c.srcIn + c.duration * c.speed)) / c.speed);
+          if (c.lane !== 0) d = Math.max(d, -c.start);
+          c.duration -= d;
+          if (c.lane !== 0) { c.start += d; c.anchorOffset += d; }
+        } else {
+          d = Math.max(d, -(c.duration - 0.1));
+          if (limited) d = Math.min(d, c.srcIn / c.speed);
+          c.srcIn -= d * c.speed; c.duration += d;
+        }
+        if (c.keys && edge === 'L') for (const p in c.keys) c.keys[p].forEach((k) => { k.t -= d; });
+        return d;
+      }
       if (edge === 'L') {
         if (limited) d = Math.max(d, -c.srcIn / c.speed);
         d = Math.min(d, c.duration - 0.1);
@@ -575,6 +620,23 @@
       const od = c.duration;
       c.speed = speed; c.duration = Math.max(0.1, nd);
       if (c.keys && od > 0) for (const p in c.keys) c.keys[p].forEach((k) => { k.t *= c.duration / od; });
+    }
+
+    /** Voegt ondertitel-clips toe (items: {start,end,text}) in één ongedaan-maak-stap. */
+    addCaptions(items) {
+      if (!items.length) return [];
+      this.snapshot();
+      const out = [];
+      items.forEach((it) => {
+        const c = VC.makeClip({
+          kind: 'title', name: it.text.replace(/\s+/g, ' ').slice(0, 26), duration: Math.max(0.3, it.end - it.start), vFadeIn: 0.08, vFadeOut: 0.08,
+          title: { text: it.text, text2: '', anim: 'none', style: 'cinema', size: 5, color: '#ffffff', posX: 0, posY: -38 }
+        });
+        this._connect(c, it.start, 0);
+        out.push(c);
+      });
+      this.changed();
+      return out;
     }
 
     freezeAt(id, t, dur) {

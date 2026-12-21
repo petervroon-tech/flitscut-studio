@@ -154,10 +154,23 @@
     const fs = Math.max(10, (T.size || 8) / 100 * h);
     const cx = w / 2 + (T.posX || 0) / 100 * w;
     const cy = h / 2 - (T.posY || 0) / 100 * h;
-    const lines = String(T.text || '').split('\n');
+    let lines = String(T.text || '').split('\n');
     const font = (wgt, px) => `${wgt} ${px}px -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const style = T.style || 'basic';
+    if (style === 'cinema') {
+      g.font = `500 ${fs}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+      const maxW = w * 0.82, wrapped = [];
+      lines.forEach((ln) => {
+        let cur = '';
+        ln.split(/\s+/).forEach((word) => {
+          const test = cur ? cur + ' ' + word : word;
+          if (g.measureText(test).width > maxW && cur) { wrapped.push(cur); cur = word; } else cur = test;
+        });
+        wrapped.push(cur);
+      });
+      lines = wrapped;
+    }
     const color = T.color || '#fff';
 
     if (style === 'lower') {

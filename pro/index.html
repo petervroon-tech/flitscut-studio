@@ -13,7 +13,7 @@
   <title>VroonCut Pro — by @Vroonphoto</title>
   <script>
     // Versie-sturing: ?v=... omzeilt de Safari-cache (de knop ↻ gebruikt dit)
-    window.VC_BUILD = '1.1.0';
+    window.VC_BUILD = '1.2.0';
     window.VC_V = new URLSearchParams(location.search).get('v') || window.VC_BUILD;
     document.write('<link rel="stylesheet" href="css/pro.css?v=' + window.VC_V + '">');
   </script>
@@ -143,6 +143,7 @@
 <div id="toast"></div>
 <div id="dragGhost"></div>
 <div id="vcPool"></div>
+<input type="file" id="srtInput" accept=".srt,text/plain" hidden />
 <input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.mov,.mp4,.m4v,.webm,.mp3,.wav,.m4a,.aac,.heic,.jpg,.jpeg,.png" hidden />
 
 <!-- Startscherm -->
@@ -158,7 +159,7 @@
 </div>
 
 <script>
-  ['util','model','gl','audio','media','engine','ui','browser','viewer','inspector','timeline','commands','main'].forEach(function (n) {
+  ['util','model','gl','audio','media','engine','stabilize','ui','browser','viewer','inspector','timeline','commands','main'].forEach(function (n) {
     document.write('<script src="js/' + n + '.js?v=' + window.VC_V + '"><\/script>');
   });
 </script>

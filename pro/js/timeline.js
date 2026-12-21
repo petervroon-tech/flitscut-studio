@@ -214,8 +214,9 @@
       if (c.keys) {
         const ts = new Set();
         for (const p in c.keys) c.keys[p].forEach((k) => ts.add(+k.t.toFixed(3)));
-        ts.forEach((kt) => d.append(el('div', { class: 'kfdot', style: { left: kt * pps + 'px' } })));
+        if (ts.size <= 80) ts.forEach((kt) => d.append(el('div', { class: 'kfdot', style: { left: kt * pps + 'px' } })));
       }
+      if (c.reverse) d.append(el('div', { style: { position: 'absolute', right: c.freeze ? '18px' : '4px', top: '16px', fontSize: '10px', zIndex: 5, color: '#fff', fontWeight: 700 }, text: '◀◀' }));
       if (c.freeze) d.append(el('div', { style: { position: 'absolute', right: '4px', top: '16px', fontSize: '10px', zIndex: 5, color: '#fff' }, text: '❄' }));
       d.append(el('div', { class: 'edge l' }), el('div', { class: 'edge r' }));
       return d;

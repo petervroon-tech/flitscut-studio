@@ -44,6 +44,8 @@
     VC.$('#zoomSlider').value = Math.round(Math.log(S.pps / 2) / Math.log(300) * 100);
 
     // bestanden
+    const si = VC.$('#srtInput');
+    si.addEventListener('change', () => { if (si.files[0]) VC.cmd.importSRTFile(si.files[0]); si.value = ''; });
     const fi = VC.$('#fileInput');
     fi.addEventListener('change', () => { VC.cmd.importFiles(fi.files); fi.value = ''; });
     ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => {

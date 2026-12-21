@@ -240,9 +240,9 @@
         const active = t >= ext[0] && t < ext[1];
         const tt = active ? t : Math.max(t, c.start);
         const target = VC.srcTime(c, tt, a);
-        const raw = c.freeze ? c.srcIn : c.srcIn + (tt - c.start) * c.speed;
+        const raw = (c.freeze || c.reverse) ? target : c.srcIn + (tt - c.start) * c.speed;
         const dur = a.duration || el.duration || 1e9;
-        const wantPlay = this.playing && !this.reverse && active && !c.freeze && raw >= 0 && raw < dur - 0.05;
+        const wantPlay = this.playing && !this.reverse && active && !c.freeze && !c.reverse && raw >= 0 && raw < dur - 0.05;
         const pr = clamp(c.speed * this.rate, 0.25, 4);
         if (wantPlay) {
           if (Math.abs(el.playbackRate - pr) > 0.01) el.playbackRate = pr;
@@ -287,6 +287,12 @@
         }
         s.chain.gain.gain.setTargetAtTime(g, now, 0.012);
         if (s.chain.pan) s.chain.pan.pan.setTargetAtTime(pan, now, 0.02);
+        const eq = (c && c.eq) || [0, 0, 0];
+        if (s.chain.eqLow) {
+          s.chain.eqLow.gain.setTargetAtTime(eq[0], now, 0.04);
+          s.chain.eqMid.gain.setTargetAtTime(eq[1], now, 0.04);
+          s.chain.eqHigh.gain.setTargetAtTime(eq[2], now, 0.04);
+        }
         s.chain.hp.frequency.setTargetAtTime(10 + nr * 110, now, 0.03);
         s.chain.lp.frequency.setTargetAtTime(22000 - nr * 13000, now, 0.03);
       }

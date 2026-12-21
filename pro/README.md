@@ -5,6 +5,9 @@ Draait volledig lokaal in de browser (WebGL2 + WebAudio), ook op iPad en iPhone.
 
 Open: `pro/index.html` — tip: "Zet op beginscherm". Met de knop ↻ rechtsboven haal je altijd de nieuwste versie.
 
+## Nieuw in 1.2
+Omgekeerd afspelen · Beeldstabilisatie (analyse → keyframes) · 3-band equalizer met presets · Ondertitels (handmatig, .srt import/export, auto-ondertitels experimenteel).
+
 ## Nieuw in 1.1
 Keyframe-animatie · Chroma key (greenscreen) · Stilstaand beeld · Slip-gereedschap · Spiegelen ·
 PiP & split-screen · Auto kleurbalans · Verwijder stiltes · Markers op beats + splits op markers ·
