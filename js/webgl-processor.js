@@ -55,6 +55,7 @@ uniform float u_compare;          // 0 or 1
 uniform float u_splitX;           // 0..1
 uniform vec2 u_cropScale;         // cover-crop UV scale for social aspect ratios
 uniform float u_crossfade;        // 0..1 (outgoing frame blend for smooth cuts)
+uniform int u_transType;          // 0: Dissolve, 1: DipBlack, 2: DipWhite, 3: SlideLeft, 4: WipeRight, 5: ZoomIn
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -189,13 +190,57 @@ void main() {
     col = mix(col, vec3(1.0), clamp(flash * 0.22, 0.0, 0.6));
   }
 
-  // 9. Silky Gliding Zoom-Dissolve Transition from previous clip frame
+  // 9. LumaFusion-style Transitions (c = 1.0 outgoing -> 0.0 incoming)
   if (u_crossfade > 0.005 && u_hasPrevFrame > 0.5) {
     float c = clamp(u_crossfade, 0.0, 1.0);
-    float glideScale = 1.0 + (1.0 - c) * 0.045;
-    vec2 prevUv = (vec2(v_uv.x, 1.0 - v_uv.y) - 0.5) / glideScale + 0.5;
-    vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
-    col = mix(col, prev, smoothstep(0.0, 1.0, c));
+    float prog = 1.0 - c; // 0 -> 1
+    vec2 prevBase = vec2(v_uv.x, 1.0 - v_uv.y);
+
+    if (u_transType == 1) {
+      // Dip to Black
+      vec3 prev = texture(u_prevTex, prevBase).rgb;
+      if (prog < 0.5) {
+        col = prev * (1.0 - prog * 2.0);
+      } else {
+        col = col * ((prog - 0.5) * 2.0);
+      }
+    } else if (u_transType == 2) {
+      // Dip to White / Flash
+      vec3 prev = texture(u_prevTex, prevBase).rgb;
+      if (prog < 0.5) {
+        col = mix(prev, vec3(1.0), prog * 2.0);
+      } else {
+        col = mix(vec3(1.0), col, (prog - 0.5) * 2.0);
+      }
+    } else if (u_transType == 3) {
+      // Slide Left (new clip slides in from right)
+      float p = smoothstep(0.0, 1.0, prog);
+      if (v_uv.x < 1.0 - p) {
+        col = texture(u_prevTex, vec2(v_uv.x + p, prevBase.y)).rgb;
+      } else {
+        vec2 slideUv = (vec2(v_uv.x - (1.0 - p), v_uv.y) - 0.5) * u_cropScale + 0.5;
+        col = texture(u_videoTex, clamp(slideUv, 0.001, 0.999)).rgb;
+      }
+    } else if (u_transType == 4) {
+      // Wipe Right (clean LumaFusion wipe)
+      float edge = smoothstep(0.0, 1.0, prog);
+      float mask = smoothstep(edge - 0.03, edge + 0.03, v_uv.x);
+      vec3 prev = texture(u_prevTex, prevBase).rgb;
+      col = mix(col, prev, mask);
+    } else if (u_transType == 5) {
+      // Zoom In Whip
+      float p = smoothstep(0.0, 1.0, prog);
+      float zOut = 1.0 + p * 0.45;
+      vec2 prevUv = (prevBase - 0.5) / zOut + 0.5;
+      vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
+      col = mix(prev, col, p);
+    } else {
+      // 0: Silky Cross Dissolve
+      float glideScale = 1.0 + (1.0 - c) * 0.045;
+      vec2 prevUv = (prevBase - 0.5) / glideScale + 0.5;
+      vec3 prev = texture(u_prevTex, clamp(prevUv, 0.001, 0.999)).rgb;
+      col = mix(col, prev, smoothstep(0.0, 1.0, c));
+    }
   }
 
   // 10. CapCut Social Overlay (Captions + Progress Bar)
@@ -278,7 +323,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
-      'u_compare', 'u_splitX', 'u_cropScale', 'u_crossfade'
+      'u_compare', 'u_splitX', 'u_cropScale', 'u_crossfade', 'u_transType'
     ];
     this.uniforms = {};
     for (const n of names) {
@@ -351,6 +396,7 @@ export class WebGLVideoProcessor {
     const crop = params.cropScale || [1.0, 1.0];
     gl.uniform2f(this.uniforms.u_cropScale, crop[0], crop[1]);
     gl.uniform1f(this.uniforms.u_crossfade, crossfade);
+    gl.uniform1i(this.uniforms.u_transType, params.transType || 0);
 
     if (overlayCanvas) {
       gl.activeTexture(gl.TEXTURE2);

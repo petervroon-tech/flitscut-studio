@@ -70,6 +70,9 @@ export class AudioNoiseProcessor {
     this.transitionGain = this.ctx.createGain();
     this.transitionGain.gain.value = 1.0;
 
+    this.clipAudioGain = this.ctx.createGain();
+    this.clipAudioGain.gain.value = 1.0;
+
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 1.0;
 
@@ -86,7 +89,8 @@ export class AudioNoiseProcessor {
     this.analyser.connect(this.gateGain);
     this.gateGain.connect(this.compressor);
     this.compressor.connect(this.transitionGain);
-    this.transitionGain.connect(this.masterGain);
+    this.transitionGain.connect(this.clipAudioGain);
+    this.clipAudioGain.connect(this.masterGain);
 
     this.masterGain.connect(this.ctx.destination);
     this.masterGain.connect(this.exportDest);
@@ -164,6 +168,15 @@ export class AudioNoiseProcessor {
     this.transitionGain.gain.cancelScheduledValues(now);
     this.transitionGain.gain.setValueAtTime(0.0, now);
     this.transitionGain.gain.linearRampToValueAtTime(1.0, now + durationSec);
+  }
+
+  /**
+   * Per-segment timeline mute / fade-out control
+   */
+  setClipAudioGain(targetGain = 1.0) {
+    if (!this.ctx || !this.clipAudioGain) return;
+    const now = this.ctx.currentTime;
+    this.clipAudioGain.gain.setTargetAtTime(Math.max(0, Math.min(1, targetGain)), now, 0.018);
   }
 
   getExportAudioTrack() {

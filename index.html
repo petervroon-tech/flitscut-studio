@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=1.9.2" />
+  <link rel="stylesheet" href="styles.css?v=2.0.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v1.9.2</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.0.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -362,6 +362,20 @@
 
             <div class="control-group">
               <div class="control-label">
+                <span>Overgang (LumaFusion Stijl)</span>
+              </div>
+              <div class="aspect-grid">
+                <button class="chip active" data-transtype="0">✨ Cross Dissolve</button>
+                <button class="chip" data-transtype="1">⬛ Dip to Black</button>
+                <button class="chip" data-transtype="2">⬜ Dip to White</button>
+                <button class="chip" data-transtype="3">⬅️ Slide Links</button>
+                <button class="chip" data-transtype="4">➡️ Wipe Rechts</button>
+                <button class="chip" data-transtype="5">🔍 Zoom In</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
                 <span>Vrije Totale Lengte (sec)</span>
                 <div style="display:flex; align-items:center; gap:6px;">
                   <input id="highlightTotalNumber" type="number" min="3" max="3600" step="1" value="30" style="width:64px; padding:3px 6px; border-radius:6px; border:1px solid var(--border); background:var(--bg-input); color:var(--cyan); font-size:12px; text-align:right;" />
@@ -549,7 +563,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 1.9.2 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.0.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -587,6 +601,26 @@
             🎬 Demo Clip Laden
           </button>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Segment Audio Mute / Fade Modal (Double-Click on Timeline Segment) -->
+  <div id="segmentAudioModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-header">
+        <div>
+          <h2>🔊 Geluid van dit Stukje</h2>
+          <span id="segmentAudioRange" class="subtitle">0.0s – 2.0s</span>
+        </div>
+        <button id="btnCloseSegAudio" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <p class="help-text">Kies wat er met het geluid binnen dit gedeelte op de tijdlijn moet gebeuren (geldt ook bij export):</p>
+        <button id="btnSegAudioNormal" class="btn btn-secondary">🔊 Geluid Normaal (100%)</button>
+        <button id="btnSegAudioMute" class="btn btn-flash">🔇 Geluid Uit (Mute)</button>
+        <button id="btnSegAudioFade" class="btn btn-primary">📉 Geluid Wegfaden (Fade Out)</button>
+        <button id="btnSegAudioDelete" class="btn btn-ghost btn-sm" style="display:none;">🗑 Verwijder Geluidszone</button>
       </div>
     </div>
   </div>
@@ -660,6 +694,6 @@
   <!-- Hidden source video element -->
   <video id="sourceVideo" preload="metadata" playsinline webkit-playsinline crossorigin="anonymous" style="display:none;"></video>
 
-  <script type="module" src="js/app.js?v=1.9.2"></script>
+  <script type="module" src="js/app.js?v=2.0.0"></script>
 </body>
 </html>

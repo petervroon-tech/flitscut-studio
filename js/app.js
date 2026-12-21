@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=1.9.7';
-import { AudioNoiseProcessor } from './audio-processor.js?v=1.9.7';
-import { generateDemoVideoBlob } from './demo-generator.js?v=1.9.7';
-import { MultiTrackManager } from './multitrack.js?v=1.9.7';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.0';
+import { MultiTrackManager } from './multitrack.js?v=2.0.0';
 
 const PRESETS = {
   flitsend: {
@@ -254,6 +254,8 @@ class FlitsCutApp {
     this.duration = 0;
     this.flashMarkers = [];
     this.highlightSegments = [];
+    this.audioZones = [];
+    this._editingAudioTarget = null;
     this.activeSegmentIndex = 0;
     this.timelineTime = 0;
     this.mtPlaying = false;
@@ -290,6 +292,7 @@ class FlitsCutApp {
       highlightTargetSec: 30,
       highlightClipSec: 2.2,
       highlightStyle: 'vroonphoto',
+      transType: 0,
       rhythmicCuts: true,
       hookFirst: true,
       hookText: '',
@@ -440,6 +443,13 @@ class FlitsCutApp {
       btnApprovalPublish: document.getElementById('btnApprovalPublish'),
       btnApprovalReject: document.getElementById('btnApprovalReject'),
       btnCloseApproval: document.getElementById('btnCloseApproval'),
+      segmentAudioModal: document.getElementById('segmentAudioModal'),
+      segmentAudioRange: document.getElementById('segmentAudioRange'),
+      btnSegAudioNormal: document.getElementById('btnSegAudioNormal'),
+      btnSegAudioMute: document.getElementById('btnSegAudioMute'),
+      btnSegAudioFade: document.getElementById('btnSegAudioFade'),
+      btnSegAudioDelete: document.getElementById('btnSegAudioDelete'),
+      btnCloseSegAudio: document.getElementById('btnCloseSegAudio'),
       btnClearHighlights: document.getElementById('btnClearHighlights'),
       multiTrackContainer: document.getElementById('multiTrackContainer'),
       btnSplitClip: document.getElementById('btnSplitClip'),
@@ -538,6 +548,43 @@ class FlitsCutApp {
         chip.classList.add('active');
         this.setAspectRatio(chip.dataset.aspect);
       });
+    });
+
+    // LumaFusion Transition Type chips
+    document.querySelectorAll('.chip[data-transtype]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip[data-transtype]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        this.state.transType = parseInt(chip.dataset.transtype, 10) || 0;
+        this.needsRender = true;
+      });
+    });
+
+    // Segment Audio Modal (Double-click on timeline segment)
+    const closeSegAudio = () => {
+      this.el.segmentAudioModal.style.display = 'none';
+      this._editingAudioTarget = null;
+    };
+    this.el.btnCloseSegAudio?.addEventListener('click', closeSegAudio);
+    this.el.segmentAudioModal?.addEventListener('click', (e) => {
+      if (e.target === this.el.segmentAudioModal) closeSegAudio();
+    });
+    const applySegAudioMode = (mode) => {
+      if (this._editingAudioTarget) {
+        this._editingAudioTarget.audioMode = mode;
+        this._renderHighlights();
+      }
+      closeSegAudio();
+    };
+    this.el.btnSegAudioNormal?.addEventListener('click', () => applySegAudioMode('normal'));
+    this.el.btnSegAudioMute?.addEventListener('click', () => applySegAudioMode('mute'));
+    this.el.btnSegAudioFade?.addEventListener('click', () => applySegAudioMode('fade'));
+    this.el.btnSegAudioDelete?.addEventListener('click', () => {
+      if (this._editingAudioTarget?.isZone) {
+        this.audioZones = this.audioZones.filter((z) => z !== this._editingAudioTarget);
+        this._renderHighlights();
+      }
+      closeSegAudio();
     });
 
     // CapCut Montage Style chips
@@ -976,10 +1023,27 @@ class FlitsCutApp {
     });
 
     this.el.timelineWrapper.addEventListener('dblclick', (e) => {
-      if (!this.hasVideo) return;
+      if (!this.hasVideo || e.target.classList.contains('highlight-block')) return;
       const rect = this.el.timelineWrapper.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      this.addFlashMarker(ratio * this.duration);
+      const clickT = ratio * this.duration;
+
+      const hitSeg = this.highlightSegments.find((s) => clickT >= s.start && clickT <= s.end);
+      if (hitSeg) {
+        this._openSegmentAudioModal(hitSeg);
+        return;
+      }
+      const hitZone = this.audioZones.find((z) => clickT >= z.start && clickT <= z.end);
+      if (hitZone) {
+        this._openSegmentAudioModal(hitZone);
+        return;
+      }
+      const start = Math.max(0, Number((clickT - 1.5).toFixed(2)));
+      const end = Math.min(this.duration, Number((start + 3.0).toFixed(2)));
+      const zone = { start, end, audioMode: 'mute', isZone: true };
+      this.audioZones.push(zone);
+      this._renderHighlights();
+      this._openSegmentAudioModal(zone);
     });
 
     // Video events
@@ -1633,6 +1697,8 @@ class FlitsCutApp {
 
   clearHighlights() {
     this.highlightSegments = [];
+    this.audioZones = [];
+    this._editingAudioTarget = null;
     this.activeSegmentIndex = 0;
     this.timelineTime = 0;
     this.mtPlaying = false;
@@ -1645,15 +1711,35 @@ class FlitsCutApp {
     this._renderHighlights();
   }
 
+  _openSegmentAudioModal(seg) {
+    this._editingAudioTarget = seg;
+    this.el.segmentAudioRange.textContent = `${seg.start.toFixed(1)}s – ${seg.end.toFixed(1)}s`;
+    this.el.btnSegAudioDelete.style.display = seg.isZone ? 'block' : 'none';
+    this.el.segmentAudioModal.style.display = 'flex';
+  }
+
   _renderHighlights() {
     this.el.highlightsLayer.innerHTML = '';
-    if (!this.hasVideo || this.highlightSegments.length === 0) return;
-    for (const seg of this.highlightSegments) {
+    if (!this.hasVideo) return;
+    const allBlocks = [...this.highlightSegments, ...this.audioZones];
+    for (const seg of allBlocks) {
       const el = document.createElement('div');
       el.className = 'highlight-block';
+      if (seg.isZone) el.classList.add('audio-zone');
+      if (seg.audioMode === 'mute') {
+        el.classList.add('muted');
+        el.textContent = '🔇';
+      } else if (seg.audioMode === 'fade') {
+        el.classList.add('fade');
+        el.textContent = '📉';
+      }
       el.style.left = `${(seg.start / this.duration) * 100}%`;
       el.style.width = `${((seg.end - seg.start) / this.duration) * 100}%`;
-      el.title = `Highlight: ${seg.start.toFixed(1)}s – ${seg.end.toFixed(1)}s`;
+      el.title = `Stukje ${seg.start.toFixed(1)}s – ${seg.end.toFixed(1)}s (dubbelklik voor geluid uit / wegfaden)`;
+      el.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this._openSegmentAudioModal(seg);
+      });
       this.el.highlightsLayer.appendChild(el);
     }
   }
@@ -1883,6 +1969,27 @@ class FlitsCutApp {
         }
 
         if (!this.video.paused) {
+          // Per-segment / audio-zone mute or fade-out
+          let segGain = 1.0;
+          const activeSeg = this.highlightSegments.length > 0
+            ? this.highlightSegments[this.activeSegmentIndex]
+            : null;
+          const activeZone = this.audioZones.find((z) => t >= z.start && t <= z.end);
+          const audioTarget = (activeSeg && activeSeg.audioMode && activeSeg.audioMode !== 'normal')
+            ? activeSeg
+            : activeZone;
+
+          if (audioTarget) {
+            if (audioTarget.audioMode === 'mute') {
+              segGain = 0.0;
+            } else if (audioTarget.audioMode === 'fade') {
+              const span = Math.max(0.1, audioTarget.end - audioTarget.start);
+              const p = Math.max(0, Math.min(1, (t - audioTarget.start) / span));
+              segGain = Math.max(0, 1.0 - p * 1.05);
+            }
+          }
+          this.audioProcessor.setClipAudioGain(segGain);
+
           // Update audio noise gate
           const open = this.audioProcessor.tickGate();
           this.el.gateStatus.textContent = open ? 'OPEN' : 'GESLOTEN (RUIS GEDEMPT)';
@@ -2056,7 +2163,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.9.7').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.0').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
