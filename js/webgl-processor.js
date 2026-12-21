@@ -360,6 +360,7 @@ export class WebGLVideoProcessor {
     const w = this.canvas.width;
     const h = this.canvas.height;
 
+    gl.viewport(0, 0, w, h);
     gl.useProgram(this.program);
 
     // Upload current video frame

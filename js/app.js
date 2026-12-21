@@ -1,7 +1,7 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.0';
-import { MultiTrackManager } from './multitrack.js?v=2.0.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.0.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.0.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.0.1';
+import { MultiTrackManager } from './multitrack.js?v=2.0.1';
 
 const PRESETS = {
   flitsend: {
@@ -2163,7 +2163,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.0.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.0.1').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   }
