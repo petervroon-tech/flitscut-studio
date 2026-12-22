@@ -1,0 +1,12 @@
+{
+  "app_name": "FlitsCut Studio",
+  "version": "1.0.0",
+  "build": 1,
+  "timestamp": "2026-12-22T21:07:52+00:00",
+  "git_hash": "6678a30",
+  "features": [
+    "Browser-videobewerker met sterke ruisonderdrukking en automatische highlights",
+    "VroonCut Pro magnetische tijdlijn video-editor op /pro/",
+    "2-stage GitHub Actions Pages CI/CD met build.py en version.json"
+  ]
+}
