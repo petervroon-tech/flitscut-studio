@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.2.3" />
+  <link rel="stylesheet" href="styles.css?v=2.3.0" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.2.3</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.3.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -150,6 +150,11 @@
         <!-- Tab 1: Noise Reduction (Video & Audio) -->
         <div class="tab-content active" id="tab-denoise">
           <div class="panel-section">
+            <div class="auto-tune-box">
+              <label class="auto-tune-toggle"><input type="checkbox" id="autoTuneEnabled" checked /> 🤖 Auto-instellingen bij laden &amp; export</label>
+              <div id="autoTuneStatus" class="auto-tune-status">Laad een video: ruis, licht en beweging worden automatisch geanalyseerd.</div>
+              <button id="btnAutoTune" class="btn btn-flash" type="button">🤖 Opnieuw analyseren</button>
+            </div>
             <div class="section-title">
               <h3>Beeld Ruisonderdrukking</h3>
               <span class="hint">GPU WebGL2</span>
@@ -563,7 +568,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.2.3 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.3.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -715,7 +720,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.2.3"></script>
+  <script type="module" src="js/app.js?v=2.3.0"></script>
 </body>
 
 </html>

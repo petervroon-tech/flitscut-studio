@@ -1337,3 +1337,7 @@ body.dragging-transition .mt-trans-badge {
   box-shadow: 0 0 16px var(--flash);
   border-color: var(--flash);
 }
+
+.auto-tune-box { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(0,220,255,.08); border: 1px solid rgba(0,220,255,.35); }
+.auto-tune-toggle { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: .85rem; touch-action: manipulation; }
+.auto-tune-status { margin: 8px 0; font-size: .78rem; line-height: 1.35; opacity: .92; }

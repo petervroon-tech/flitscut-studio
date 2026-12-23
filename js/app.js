@@ -1,7 +1,8 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.2.3';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.2.3';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.2.3';
-import { MultiTrackManager } from './multitrack.js?v=2.2.3';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.0';
+import { MultiTrackManager } from './multitrack.js?v=2.3.0';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.0';
 
 const PRESETS = {
   flitsend: {
@@ -936,6 +937,17 @@ class FlitsCutApp {
       });
     }
 
+    const atChk = document.getElementById('autoTuneEnabled');
+    if (atChk) {
+      atChk.checked = localStorage.getItem('flitscut_autotune') !== '0';
+      atChk.addEventListener('change', (e) => {
+        localStorage.setItem('flitscut_autotune', e.target.checked ? '1' : '0');
+        if (e.target.checked && this.hasVideo) this._autoTune(true);
+      });
+    }
+    const atBtn = document.getElementById('btnAutoTune');
+    if (atBtn) atBtn.addEventListener('click', () => this._autoTune(true));
+
     document.getElementById('audioDenoiseEnabled').addEventListener('change', (e) => {
       this.state.audioDenoiseEnabled = e.target.checked;
       this._updateAudioParams();
@@ -1180,6 +1192,37 @@ class FlitsCutApp {
     this.needsRender = true;
   }
 
+  async _autoTune(force = false) {
+    if (!this.hasVideo) return;
+    const chk = document.getElementById('autoTuneEnabled');
+    const on = chk ? chk.checked : true;
+    if (!force && !on) return;
+    const box = document.getElementById('autoTuneStatus');
+    const say = (t) => { if (box) box.textContent = t; };
+    const token = (this._autoToken = (this._autoToken || 0) + 1);
+    if (this.isExporting) return;
+    say('🤖 Video analyseren voor beste instellingen…');
+    let a = null;
+    try {
+      a = await analyzeVideo(this.video, {
+        shouldAbort: () => token !== this._autoToken || this.isExporting,
+        onProgress: (f) => say(`🤖 Video analyseren… ${Math.round(f * 100)}%`)
+      });
+    } catch (err) {
+      console.error(err);
+    }
+    if (token !== this._autoToken) return;
+    if (!a) { say('Auto-analyse niet gelukt op dit apparaat; je kunt de schuiven zelf instellen.'); this.needsRender = true; return; }
+    const r = recommend(a, this.waveform);
+    Object.assign(this.state, r.state);
+    this.autoInfo = { motionFactor: r.motionFactor };
+    this._syncUI();
+    this._updateAudioParams();
+    if (this.glProcessor.resetTemporal) this.glProcessor.resetTemporal();
+    this.needsRender = true;
+    say('✅ ' + r.summary);
+  }
+
   async loadVideoBlob(blob) {
     try {
       this.el.badgeResolution.textContent = 'Video laden...';
@@ -1263,6 +1306,7 @@ class FlitsCutApp {
         this.video.currentTime = 0.01;
       }
       this.needsRender = true;
+      this._autoTune().catch((e) => console.error(e));
     } catch (err) {
       console.error(err);
       this.el.badgeResolution.textContent = 'Fout bij laden';
@@ -2197,7 +2241,12 @@ class FlitsCutApp {
       'video/webm'
     ];
     const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-    const recorderOptions = { videoBitsPerSecond: 6_000_000 };
+    const autoOn = document.getElementById('autoTuneEnabled') ? document.getElementById('autoTuneEnabled').checked : false;
+    const recorderOptions = {
+      videoBitsPerSecond: autoOn
+        ? exportBitrate(this.canvas.width, this.canvas.height, this.autoInfo ? this.autoInfo.motionFactor : 0.3)
+        : 6_000_000
+    };
     if (mimeType) recorderOptions.mimeType = mimeType;
 
     const recorder = new MediaRecorder(videoStream, recorderOptions);
@@ -2290,7 +2339,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.2.3').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.3.0').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
