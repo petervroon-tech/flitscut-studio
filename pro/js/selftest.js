@@ -379,6 +379,11 @@
       ok(/Waar wil je de video opslaan\?/.test(mText) && /Direct naar Downloads/.test(mText), 'VroonCut Pro opslagkiezer-modal opent');
       const closeBtn = Array.from(document.querySelectorAll('.modal button')).find((b) => b.textContent === 'Sluit');
       if (closeBtn) closeBtn.click();
+      // Exportresoluties
+      const r720 = VC.cmd._calcExportSize('720');
+      const r4k = VC.cmd._calcExportSize('2160');
+      ok(r720[0] === 1280 && r720[1] === 720, 'resolutie 720p = 1280x720');
+      ok(r4k[0] === 3840 && r4k[1] === 2160, 'resolutie 4K = 3840x2160');
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');

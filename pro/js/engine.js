@@ -400,35 +400,42 @@
       this.exporting = true;
       this.unlock();
       VC.Audio.ensure();
-      this.time = 0; this.viewTime = null; this.dirty = true;
-      await VC.wait(500);
-      const stream = this.canvas.captureStream(P.fps);
-      const at = VC.Audio.dest && VC.Audio.dest.stream.getAudioTracks()[0];
-      if (at) stream.addTrack(at);
-      const cands = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-      const mime = cands.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-      const px = this.canvas.width * this.canvas.height;
-      const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(Math.min(24e6, Math.max(4e6, px * P.fps * 0.09))) }, mime ? { mimeType: mime } : {}));
-      const chunks = [];
-      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      const stopped = new Promise((r) => { rec.onstop = r; });
-      rec.start(250);
-      this.play();
-      await new Promise((res) => {
-        const iv = setInterval(() => {
-          if (opts.onProgress) opts.onProgress(clamp(this.time / dur, 0, 1));
-          if (!this.playing || (opts.shouldCancel && opts.shouldCancel())) { clearInterval(iv); res(); }
-        }, 100);
-      });
-      const cancelled = !!(opts.shouldCancel && opts.shouldCancel());
-      await VC.wait(350);
-      this.pause();
-      rec.stop();
-      await stopped;
-      this.exporting = false;
-      this.time = 0; this.dirty = true;
-      const type = rec.mimeType || mime || 'video/webm';
-      return { blob: new Blob(chunks, { type }), mime: type, cancelled };
+      const prevW = this.canvas.width, prevH = this.canvas.height;
+      const ew = opts.width || prevW, eh = opts.height || prevH;
+      if (ew !== prevW || eh !== prevH) this.gl.resize(ew, eh);
+      try {
+        this.time = 0; this.viewTime = null; this.dirty = true;
+        await VC.wait(500);
+        const stream = this.canvas.captureStream(P.fps);
+        const at = VC.Audio.dest && VC.Audio.dest.stream.getAudioTracks()[0];
+        if (at) stream.addTrack(at);
+        const cands = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+        const mime = cands.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+        const px = this.canvas.width * this.canvas.height;
+        const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(Math.min(24e6, Math.max(4e6, px * P.fps * 0.09))) }, mime ? { mimeType: mime } : {}));
+        const chunks = [];
+        rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        const stopped = new Promise((r) => { rec.onstop = r; });
+        rec.start(250);
+        this.play();
+        await new Promise((res) => {
+          const iv = setInterval(() => {
+            if (opts.onProgress) opts.onProgress(clamp(this.time / dur, 0, 1));
+            if (!this.playing || (opts.shouldCancel && opts.shouldCancel())) { clearInterval(iv); res(); }
+          }, 100);
+        });
+        const cancelled = !!(opts.shouldCancel && opts.shouldCancel());
+        await VC.wait(350);
+        this.pause();
+        rec.stop();
+        await stopped;
+        const type = rec.mimeType || mime || 'video/webm';
+        return { blob: new Blob(chunks, { type }), mime: type, cancelled };
+      } finally {
+        if (this.canvas.width !== prevW || this.canvas.height !== prevH) this.gl.resize(prevW, prevH);
+        this.exporting = false;
+        this.time = 0; this.dirty = true;
+      }
     }
   };
 })();

@@ -2168,10 +2168,40 @@ class FlitsCutApp {
     requestAnimationFrame(tick);
   }
 
+  _calcExportSize(choice) {
+    const cw = this.canvas.width || 1280, ch = this.canvas.height || 720;
+    const aspect = cw / Math.max(1, ch);
+    const even = (v) => { const r = Math.max(2, Math.round(v)); return r % 2 === 0 ? r : r - 1; };
+    if (choice === 'original') {
+      const sw = this.srcWidth || cw, sh = this.srcHeight || ch;
+      if (this.state.aspectMode === 'original') return [even(sw), even(sh)];
+      return aspect >= 1 ? [even(sw), even(sw / aspect)] : [even(sh * aspect), even(sh)];
+    }
+    const shortSide = parseInt(choice, 10);
+    if (!shortSide) return [cw, ch];
+    return aspect >= 1
+      ? [even(shortSide * aspect), even(shortSide)]
+      : [even(shortSide), even(shortSide / aspect)];
+  }
+
   promptExport() {
     if (!this.hasVideo || this.isExporting) return;
     const input = this.el.exportFilenameInput;
+    const resSel = document.getElementById('exportResolutionSelect');
+    const resInfo = document.getElementById('exportResolutionInfo');
     if (!input.value.trim()) input.value = '@Vroonphoto';
+    if (resSel) {
+      const saved = localStorage.getItem('flitscut_export_res');
+      if (saved && Array.from(resSel.options).some((o) => o.value === saved)) resSel.value = saved;
+    }
+    const updateInfo = () => {
+      if (!resSel || !resInfo) return;
+      const [w, h] = this._calcExportSize(resSel.value);
+      const warn = (this.isIOS && Math.max(w, h) > 1920) ? ' • Let op: 2K/4K gebruikt veel geheugen op iPad/iPhone.' : '';
+      resInfo.textContent = `Uitvoer: ${w}×${h} px${warn}`;
+    };
+    updateInfo();
+    if (resSel) resSel.addEventListener('change', updateInfo);
     this.el.exportNameModal.style.display = 'flex';
     setTimeout(() => {
       input.focus();
@@ -2184,13 +2214,17 @@ class FlitsCutApp {
       this.el.btnCancelExportName.removeEventListener('click', onCancel);
       this.el.btnCloseExportName.removeEventListener('click', onCancel);
       input.removeEventListener('keydown', onKey);
+      if (resSel) resSel.removeEventListener('change', updateInfo);
     };
 
     const onConfirm = () => {
       const raw = input.value.trim() || '@Vroonphoto';
       const safeName = raw.replace(/[\\/:*?"<>|]/g, '-');
+      const choice = resSel ? resSel.value : 'auto';
+      if (resSel) localStorage.setItem('flitscut_export_res', choice);
+      const size = this._calcExportSize(choice);
       cleanup();
-      this.exportVideo(safeName);
+      this.exportVideo(safeName, size);
     };
 
     const onCancel = () => cleanup();
@@ -2205,12 +2239,18 @@ class FlitsCutApp {
     input.addEventListener('keydown', onKey);
   }
 
-  async exportVideo(customName = '@Vroonphoto') {
+  async exportVideo(customName = '@Vroonphoto', targetSize = null) {
     if (!this.hasVideo || this.isExporting) return;
 
     this.isExporting = true;
     this.exportCancelled = false;
     const prevCompare = this.state.compare;
+    const prevW = this.canvas.width, prevH = this.canvas.height;
+    if (targetSize && targetSize[0] && targetSize[1] && (targetSize[0] !== prevW || targetSize[1] !== prevH)) {
+      this.glProcessor.resize(targetSize[0], targetSize[1]);
+      this.glProcessor.resetTemporal();
+      this.needsRender = true;
+    }
     this.state.compare = false; // Never bake split-screen line into export
     this.el.compareDivider.style.display = 'none';
 
@@ -2313,6 +2353,11 @@ class FlitsCutApp {
 
     this.state.compare = prevCompare;
     this.el.compareDivider.style.display = prevCompare ? 'block' : 'none';
+    if (this.canvas.width !== prevW || this.canvas.height !== prevH) {
+      this.glProcessor.resize(prevW, prevH);
+      this.glProcessor.resetTemporal();
+      this.needsRender = true;
+    }
     this.el.exportOverlay.style.display = 'none';
     this.isExporting = false;
     this.audioProcessor.stopMusic();

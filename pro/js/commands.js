@@ -609,27 +609,61 @@
     },
 
     /* ---------- delen / export ---------- */
+    _calcExportSize(choice) {
+      const p = P(), aspect = p.width / Math.max(1, p.height);
+      const even = (v) => { const r = Math.max(2, Math.round(v)); return r % 2 === 0 ? r : r - 1; };
+      const shortSide = parseInt(choice, 10);
+      if (!shortSide) return [p.width, p.height];
+      return aspect >= 1 ? [even(shortSide * aspect), even(shortSide)] : [even(shortSide), even(shortSide / aspect)];
+    },
+
     share() {
       const p = P();
       if (p.duration() <= 0) { VC.toast('De tijdlijn is leeg — voeg eerst clips toe.'); return; }
       E().pause();
       const name = el('input', { type: 'text', value: '@Vroonphoto' });
+      const resSel = el('select');
+      [
+        ['auto', `Projectresolutie (${p.width}×${p.height})`],
+        ['480', '480p (SD — klein & snel)'],
+        ['540', '540p (qHD — licht voor socials)'],
+        ['720', '720p (HD)'],
+        ['1080', '1080p (Full HD)'],
+        ['1440', '1440p (2K QHD)'],
+        ['2160', '2160p (4K UHD)']
+      ].forEach(([v, t]) => resSel.append(el('option', { value: v, text: t })));
+      try { const sv = localStorage.getItem('vc_export_res'); if (sv && Array.from(resSel.options).some((o) => o.value === sv)) resSel.value = sv; } catch (e) {}
+      const fmtSpan = el('span');
+      const updFmt = () => {
+        const [w, h] = this._calcExportSize(resSel.value);
+        const warn = VC.isIOS && Math.max(w, h) > 1920 ? ' · Let op: 2K/4K vraagt veel geheugen op iPad/iPhone' : '';
+        fmtSpan.textContent = `${w}×${h} · ${p.fps} fps · ${VC.fmtDur(p.duration())}${warn}`;
+      };
+      updFmt();
+      resSel.addEventListener('change', updFmt);
       const wm = el('input', { type: 'checkbox' }); wm.checked = !!p.watermark;
       const bodyEl = el('div', null,
         el('div', { class: 'mrow' }, el('span', { text: 'Bestandsnaam' }), name),
-        el('div', { class: 'mrow' }, el('span', { text: 'Formaat' }), el('span', { text: `${p.width}×${p.height} · ${p.fps} fps · ${VC.fmtDur(p.duration())}` })),
+        el('div', { class: 'mrow' }, el('span', { text: 'Resolutie' }), resSel),
+        el('div', { class: 'mrow' }, el('span', { text: 'Uitvoer' }), fmtSpan),
         el('div', { class: 'mrow' }, el('span', { text: 'Watermerk' }), el('label', null, wm, ' @Vroonphoto (rechtsonder)')),
         el('p', { class: 'hint', style: { marginTop: '8px' }, text: 'Het exporteren gebeurt in real-time: houd dit tabblad open tot het klaar is.' }));
       const mod = VC.modal({
         title: 'Deel — Hoofdbestand', body: bodyEl, sticky: true,
         buttons: [{ label: 'Annuleer' }, {
           label: 'Exporteer', primary: true, keep: true,
-          action: (api) => { p.watermark = wm.checked; E().dirty = true; this._runExport(api, name.value || '@Vroonphoto', bodyEl); return false; }
+          action: (api) => {
+            p.watermark = wm.checked; E().dirty = true;
+            try { localStorage.setItem('vc_export_res', resSel.value); } catch (e) {}
+            const [ew, eh] = this._calcExportSize(resSel.value);
+            this._runExport(api, name.value || '@Vroonphoto', bodyEl, ew, eh);
+            return false;
+          }
         }]
       });
     },
 
-    async _runExport(api, nameRaw, bodyEl) {
+    async _runExport(api, nameRaw, bodyEl, ew, eh) {
       const safe = nameRaw.replace(/[\\/:*?"<>|]/g, '-').replace(/\.(mp4|webm|mov)$/i, '');
       let cancel = false;
       const bar = el('i');
@@ -641,6 +675,7 @@
       mf.append(el('button', { class: 'btn danger', text: 'Stop', onclick: () => { cancel = true; } }));
       try {
         const res = await E().exportMain({
+          width: ew, height: eh,
           onProgress: (f) => { bar.style.width = Math.round(f * 100) + '%'; st.textContent = `Bezig met exporteren… ${Math.round(f * 100)}%`; },
           shouldCancel: () => cancel
         });
