@@ -63,44 +63,62 @@ vec2 hash2(float n) {
   return fract(sin(vec2(n, n + 1.2345)) * vec2(43758.5453, 22578.1459)) * 2.0 - 1.0;
 }
 
-vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMean) {
+vec3 rgb2ycc(vec3 c) {
+  float y = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  return vec3(y, -0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b, 0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b);
+}
+
+vec3 ycc2rgb(vec3 ycc) {
+  return clamp(vec3(
+    ycc.x + 1.402 * ycc.z,
+    ycc.x - 0.344136 * ycc.y - 0.714136 * ycc.z,
+    ycc.x + 1.772 * ycc.y
+  ), 0.0, 1.0);
+}
+
+vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outCenter) {
   vec3 center = texture(tex, uv).rgb;
-  outSoftMean = center;
+  outCenter = center;
   if (strength <= 0.01) return center;
 
-  float centerLuma = luma(center);
-  float sigmaS = 0.85 + strength * 0.90;
-  float sigmaL = 0.016 + strength * 0.036; // Tight luma edge preservation (no plastic skin)
-  float sigmaC = 0.020 + strength * 0.040; // Tight chroma edge preservation (prevents red/color bleed)
-  float invTwoSigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS);
-  float invTwoSigmaL2 = 1.0 / (2.0 * sigmaL * sigmaL);
-  float invTwoSigmaC2 = 1.0 / (2.0 * sigmaC * sigmaC);
+  vec3 cYCC = rgb2ycc(center);
+  // Shadow-adaptive noise profile: dark areas have more sensor noise, highlights stay crisp
+  float shadowBoost = mix(1.45, 0.80, smoothstep(0.05, 0.65, cYCC.x));
+  float sigmaS = 1.05 + strength * 1.15;
+  float sigmaY = (0.024 + strength * 0.055) * shadowBoost; // Edge-preserving luma denoise
+  float sigmaC = (0.055 + strength * 0.110) * shadowBoost; // Strong chroma denoise (kills color blotches)
+  float inv2S = 1.0 / (2.0 * sigmaS * sigmaS);
+  float inv2Y = 1.0 / (2.0 * sigmaY * sigmaY);
+  float inv2C = 1.0 / (2.0 * sigmaC * sigmaC);
 
-  vec3 sum = vec3(0.0);
-  float weightSum = 0.0;
-  float stepScale = 0.68 + strength * 0.22;
+  float sumY = 0.0, wSumY = 0.0;
+  vec2 sumC = vec2(0.0);
+  float wSumC = 0.0;
+  float stepScale = 0.78 + strength * 0.25;
 
   for (int x = -2; x <= 2; x++) {
     for (int y = -2; y <= 2; y++) {
       vec2 offset = vec2(float(x), float(y)) * u_texelSize * stepScale;
-      vec3 sampleCol = texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb;
+      vec3 sYCC = rgb2ycc(texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb);
       float dist2 = float(x * x + y * y);
 
-      float sLuma = luma(sampleCol);
-      float dL = sLuma - centerLuma;
-      vec3 dC = (sampleCol - vec3(sLuma)) - (center - vec3(centerLuma));
-      vec3 dRGB = sampleCol - center;
-      float chromaDist2 = dot(dC, dC) + dot(dRGB, dRGB) * 0.65;
+      float dY = sYCC.x - cYCC.x;
+      vec2 dC = sYCC.yz - cYCC.yz;
+      float cDist2 = dot(dC, dC);
 
-      float w = exp(-dist2 * invTwoSigmaS2 - (dL * dL) * invTwoSigmaL2 - chromaDist2 * invTwoSigmaC2);
-      sum += sampleCol * w;
-      weightSum += w;
+      float wy = exp(-dist2 * inv2S - (dY * dY) * inv2Y - cDist2 * (inv2C * 0.35));
+      sumY += sYCC.x * wy;
+      wSumY += wy;
+
+      // Chroma filter ignores tiny luma grain, only stops at real luminance/chroma edges
+      float wc = exp(-dist2 * (inv2S * 0.55) - (dY * dY) * (inv2Y * 0.08) - cDist2 * inv2C);
+      sumC += sYCC.yz * wc;
+      wSumC += wc;
     }
   }
-  outSoftMean = center;
-  vec3 denoised = sum / max(weightSum, 0.0001);
-  // Keep at least ~22% natural micro-texture so faces never turn waxy/plastic
-  return mix(center, denoised, min(0.78, strength * 0.85));
+  float cleanY = mix(cYCC.x, sumY / max(wSumY, 0.0001), min(0.76, 0.35 + strength * 0.90));
+  vec2 cleanC = mix(cYCC.yz, sumC / max(wSumC, 0.0001), min(0.94, 0.50 + strength * 1.05));
+  return ycc2rgb(vec3(cleanY, cleanC));
 }
 
 void main() {
@@ -137,7 +155,7 @@ void main() {
     col = mix(col, vec3(r, col.g, b), clamp(u_impulse * 1.2, 0.0, 1.0));
   }
 
-  // 4. Subtle Halo-Free Sharpen (clamped overshoot prevents bloated/plastic edges)
+  // 4. Subtle Halo-Free Sharpen (edge-gated so it sharpens real edges, never flat-area noise)
   if (u_sharpen > 0.01) {
     vec3 nb = (
       texture(u_videoTex, clamp(uv + vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
@@ -145,8 +163,9 @@ void main() {
       texture(u_videoTex, clamp(uv + vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb +
       texture(u_videoTex, clamp(uv - vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb
     ) * 0.25;
-    vec3 centerOrig = softMean;
-    vec3 hi = clamp((centerOrig - nb) * (u_sharpen * 0.65), -0.07, 0.07);
+    vec3 diff = col - nb;
+    float edgeMask = smoothstep(0.04, 0.14, length(diff));
+    vec3 hi = clamp(diff * (u_sharpen * 0.65) * edgeMask, -0.07, 0.07);
     col = clamp(col + hi, 0.0, 1.0);
   }
 

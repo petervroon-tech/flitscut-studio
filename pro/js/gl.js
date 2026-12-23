@@ -13,6 +13,14 @@ uniform float u_scale;
 uniform vec2 u_flip;
 out vec2 v_uv;
 out vec2 v_scr;
+vec3 rgb2ycc(vec3 c){
+  float y = 0.299*c.r + 0.587*c.g + 0.114*c.b;
+  return vec3(y, -0.168736*c.r - 0.331264*c.g + 0.5*c.b, 0.5*c.r - 0.418688*c.g - 0.081312*c.b);
+}
+vec3 ycc2rgb(vec3 ycc){
+  return clamp(vec3(ycc.x + 1.402*ycc.z, ycc.x - 0.344136*ycc.y - 0.714136*ycc.z, ycc.x + 1.772*ycc.y), 0.0, 1.0);
+}
+
 void main(){
   v_uv = a_pos*0.5+0.5;
   if (u_flip.x < 0.0) v_uv.x = 1.0 - v_uv.x;
@@ -52,6 +60,14 @@ vec3 hueRGB(float deg){
   return clamp(abs(mod(h+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0);
 }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+
+vec3 rgb2ycc(vec3 c){
+  float y = 0.299*c.r + 0.587*c.g + 0.114*c.b;
+  return vec3(y, -0.168736*c.r - 0.331264*c.g + 0.5*c.b, 0.5*c.r - 0.418688*c.g - 0.081312*c.b);
+}
+vec3 ycc2rgb(vec3 ycc){
+  return clamp(vec3(ycc.x + 1.402*ycc.z, ycc.x - 0.344136*ycc.y - 0.714136*ycc.z, ycc.x + 1.772*ycc.y), 0.0, 1.0);
+}
 
 void main(){
   if (u_mode == 1) { o = vec4(u_solid.rgb*u_solid.a*u_opacity, u_solid.a*u_opacity); return; }
@@ -94,19 +110,32 @@ void main(){
     col = mix(col, acc/16.0, 1.0);
   }
   if (u_denoise > 0.001) {
-    float sr = mix(0.025, 0.075, u_denoise);
-    vec3 sum = vec3(0.0); float ws = 0.0;
-    for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++){
-      vec3 s = tap(uv + vec2(float(x),float(y))*u_texel*1.2);
-      vec3 d = s - col;
-      float w = exp(-dot(d,d)/(2.0*sr*sr) - float(x*x+y*y)*0.45);
-      sum += s*w; ws += w;
+    vec3 cYCC = rgb2ycc(col);
+    float sb = mix(1.45, 0.80, smoothstep(0.05, 0.65, cYCC.x));
+    float sS = 1.05 + u_denoise*1.15;
+    float sY = (0.024 + u_denoise*0.055)*sb;
+    float sC = (0.055 + u_denoise*0.110)*sb;
+    float i2S = 1.0/(2.0*sS*sS), i2Y = 1.0/(2.0*sY*sY), i2C = 1.0/(2.0*sC*sC);
+    float sumY = 0.0, wY = 0.0; vec2 sumC = vec2(0.0); float wC = 0.0;
+    float stepS = 0.78 + u_denoise*0.25;
+    for (int x=-2;x<=2;x++) for (int y=-2;y<=2;y++){
+      vec3 sYCC = rgb2ycc(tap(uv + vec2(float(x),float(y))*u_texel*stepS));
+      float d2 = float(x*x+y*y), dY = sYCC.x - cYCC.x; vec2 dC = sYCC.yz - cYCC.yz;
+      float c2 = dot(dC,dC);
+      float wy = exp(-d2*i2S - dY*dY*i2Y - c2*(i2C*0.35));
+      sumY += sYCC.x*wy; wY += wy;
+      float wc = exp(-d2*(i2S*0.55) - dY*dY*(i2Y*0.08) - c2*i2C);
+      sumC += sYCC.yz*wc; wC += wc;
     }
-    col = mix(col, sum/ws, min(0.75, u_denoise*0.80));
+    float cleanY = mix(cYCC.x, sumY/max(wY,0.0001), min(0.76, 0.35 + u_denoise*0.90));
+    vec2 cleanC = mix(cYCC.yz, sumC/max(wC,0.0001), min(0.94, 0.50 + u_denoise*1.05));
+    col = ycc2rgb(vec3(cleanY, cleanC));
   }
   if (u_sharpen > 0.001) {
     vec3 b = (tap(uv+vec2(u_texel.x,0.0))+tap(uv-vec2(u_texel.x,0.0))+tap(uv+vec2(0.0,u_texel.y))+tap(uv-vec2(0.0,u_texel.y)))*0.25;
-    col = clamp(col + clamp((col-b)*u_sharpen*0.70, -0.07, 0.07), 0.0, 1.0);
+    vec3 df = col - b;
+    float em = smoothstep(0.04, 0.14, length(df));
+    col = clamp(col + clamp(df*u_sharpen*0.70*em, -0.07, 0.07), 0.0, 1.0);
   }
 
   // ----- Color Board -----
