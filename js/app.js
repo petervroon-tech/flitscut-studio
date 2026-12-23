@@ -1,8 +1,8 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.4';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.4';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.4';
-import { MultiTrackManager } from './multitrack.js?v=2.3.4';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.4';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.5';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.5';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.5';
+import { MultiTrackManager } from './multitrack.js?v=2.3.5';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.5';
 
 const PRESETS = {
   flitsend: {
@@ -429,7 +429,6 @@ class FlitsCutApp {
       btnAutoHighlights: document.getElementById('btnAutoHighlights'),
       btnAutoFullTop: document.getElementById('btnAutoFullTop'),
       btnAutoFullPanel: document.getElementById('btnAutoFullPanel'),
-      btnAutoFullEmpty: document.getElementById('btnAutoFullEmpty'),
       musicFileLabel: document.getElementById('musicFileLabel'),
       musicFileInput: document.getElementById('musicFileInput'),
       musicVolumeSlider: document.getElementById('musicVolumeSlider'),
@@ -778,7 +777,6 @@ class FlitsCutApp {
     this.el.btnAutoHighlights.addEventListener('click', () => this.generateAutoHighlights());
     this.el.btnAutoFullTop.addEventListener('click', () => this.runAutonomousVroonphotoClip());
     this.el.btnAutoFullPanel.addEventListener('click', () => this.runAutonomousVroonphotoClip());
-    this.el.btnAutoFullEmpty?.addEventListener('click', () => this.runAutonomousVroonphotoClip());
 
     // LumaFusion-style 6-track timeline controls
     this.el.btnSplitClip?.addEventListener('click', () => {
@@ -1618,7 +1616,6 @@ class FlitsCutApp {
     document.querySelector('.tab-btn[data-tab="socials"]')?.click();
     this.el.btnAutoFullTop.disabled = true;
     this.el.btnAutoFullPanel.disabled = true;
-    if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = true;
     this.el.btnAutoFullTop.textContent = '⏳ Bezig...';
     this.el.btnAutoFullPanel.textContent = '⏳ Maakt spetterende clip...';
 
@@ -1629,16 +1626,16 @@ class FlitsCutApp {
         this._loadSavedStyle(false);
       } else {
         this.state.highlightStyle = 'vroonphoto';
-        this.state.spatialDenoise = 0.45;
-        this.state.temporalDenoise = 0.22;
-        this.state.sharpen = 0.45;
+        this.state.spatialDenoise = 0.28;
+        this.state.temporalDenoise = 0.10;
+        this.state.sharpen = 0.25;
         this.state.flashIntensity = 0.25;
         this.state.zoomPunch = 0.14;
         this.state.rgbSplit = 0.0;
         this.state.shake = 0.0;
-        this.state.contrast = 1.12;
-        this.state.saturation = 1.15;
-        this.state.bloom = 0.22;
+        this.state.contrast = 1.0;
+        this.state.saturation = 1.0;
+        this.state.bloom = 0.0;
         this.state.audioDenoiseEnabled = true;
         this.state.rhythmicCuts = true;
         this.state.hookFirst = true;
@@ -1662,7 +1659,6 @@ class FlitsCutApp {
     } finally {
       this.el.btnAutoFullTop.disabled = false;
       this.el.btnAutoFullPanel.disabled = false;
-      if (this.el.btnAutoFullEmpty) this.el.btnAutoFullEmpty.disabled = false;
       this.el.btnAutoFullTop.textContent = '✨ Auto Spetterende Clip';
       this.el.btnAutoFullPanel.textContent = '✨ Auto: Maak Spetterende Clip';
     }
@@ -2397,7 +2393,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.3.4').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.3.5').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
