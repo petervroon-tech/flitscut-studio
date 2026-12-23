@@ -107,8 +107,10 @@
 
   VC.shareFileObj = (blob, name) => {
     try {
-      const f = new File([blob], name, { type: blob.type || 'video/mp4' });
-      return navigator.canShare && navigator.canShare({ files: [f] }) ? f : null;
+      const cleanMime = name.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+      const f = new File([blob], name, { type: cleanMime });
+      const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
+      return typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [f] })) ? f : null;
     } catch (e) { return null; }
   };
 

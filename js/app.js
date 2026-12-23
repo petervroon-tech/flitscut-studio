@@ -1,8 +1,8 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.4.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.4.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.4.0';
-import { MultiTrackManager } from './multitrack.js?v=2.4.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.4.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.4.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.4.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.4.1';
+import { MultiTrackManager } from './multitrack.js?v=2.4.1';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.4.1';
 
 const PRESETS = {
   flitsend: {
@@ -2339,9 +2339,11 @@ class FlitsCutApp {
     const mb = (blob.size / 1048576).toFixed(1);
     if (sub) sub.textContent = `${filename} • ${mb} MB`;
 
-    const file = new File([blob], filename, { type: blob.type || 'video/mp4' });
+    const cleanMime = filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+    const file = new File([blob], filename, { type: cleanMime });
     const canPick = typeof window.showSaveFilePicker === 'function';
-    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
+    const canShare = typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [file] }));
 
     btnPick.style.display = canPick ? 'block' : 'none';
     btnShare.style.display = canShare ? 'block' : 'none';
@@ -2372,7 +2374,9 @@ class FlitsCutApp {
         await navigator.share({ files: [file], title: filename });
         close();
       } catch (err) {
-        if (err && err.name !== 'AbortError') alert('Delen/opslaan mislukt: ' + err.message);
+        if (err && err.name !== 'AbortError') {
+          alert('Kies locatie via Deel-menu lukte niet op deze browser (' + err.message + '). Gebruik "Direct naar Downloads" — in iPad Safari kun je daarna rechtsboven bij Downloads het bestand verplaatsen naar elke map in Bestanden.');
+        }
       }
     };
 
@@ -2393,7 +2397,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.4.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.4.1').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
