@@ -412,7 +412,7 @@
         const cands = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
         const mime = cands.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
         const px = this.canvas.width * this.canvas.height;
-        const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(Math.min(24e6, Math.max(4e6, px * P.fps * 0.09))) }, mime ? { mimeType: mime } : {}));
+        const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(Math.min(40e6, Math.max(4e6, px * P.fps * 0.09))) }, mime ? { mimeType: mime } : {}));
         const chunks = [];
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         const stopped = new Promise((r) => { rec.onstop = r; });

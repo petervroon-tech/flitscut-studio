@@ -2277,11 +2277,8 @@ class FlitsCutApp {
       'video/webm'
     ];
     const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-    const autoOn = document.getElementById('autoTuneEnabled') ? document.getElementById('autoTuneEnabled').checked : false;
     const recorderOptions = {
-      videoBitsPerSecond: autoOn
-        ? exportBitrate(this.canvas.width, this.canvas.height, this.autoInfo ? this.autoInfo.motionFactor : 0.3)
-        : 6_000_000
+      videoBitsPerSecond: exportBitrate(this.canvas.width, this.canvas.height, this.autoInfo ? this.autoInfo.motionFactor : 0.3)
     };
     if (mimeType) recorderOptions.mimeType = mimeType;
 

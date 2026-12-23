@@ -222,6 +222,6 @@ export function recommend(a, waveform) {
 
 /** Export-bitrate (bits/s) op basis van uitvoer-resolutie en beweging. */
 export function exportBitrate(w, h, motionFactor = 0.3) {
-  const bps = w * h * 30 * 0.28 * (1 + 0.25 * motionFactor);
-  return Math.round(clamp(bps, 5_000_000, 14_000_000));
+  const bps = w * h * 30 * 0.16 * (1 + 0.25 * motionFactor);
+  return Math.round(clamp(bps, 5_000_000, 38_000_000));
 }
