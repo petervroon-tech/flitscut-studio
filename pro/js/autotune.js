@@ -93,19 +93,19 @@
     /** Vertaalt analyse naar effect-hoeveelheden (0..100) van VroonCut Pro + leesbare uitleg. */
     recommend(a) {
       const s = a.sigma;
-      let sp = clamp(0.2 + (s - 1.0) * 0.075, 0.18, 0.6);
-      if (a.luma < 70) sp += 0.05;
-      sp = clamp(sp, 0.18, 0.62);
-      let den = sp * 100 * 1.15;               // Pro-denoise is 3x3, dus iets steviger vertalen
-      if (a.red > 0.18) den = Math.min(den, 55); // rood blijft strak
-      let sh = 0.42 + (a.width < 1000 ? 0.06 : 0) + (s > 5 ? 0.06 : 0);
-      const sharpen = clamp(sh, 0.35, 0.58) * 100 * 0.7;
+      let sp = clamp(0.12 + (s - 1.0) * 0.05, 0.12, 0.38);
+      if (a.luma < 70) sp += 0.03;
+      sp = clamp(sp, 0.12, 0.40);
+      let den = sp * 100 * 1.05;
+      if (a.red > 0.18) den = Math.min(den, 35); // rood blijft strak, nooit plastic
+      let sh = 0.24 + (a.width < 1000 ? 0.04 : 0) + (s > 5 ? 0.03 : 0);
+      const sharpen = clamp(sh, 0.18, 0.34) * 85;
       const mf = clamp((a.motion - 2.5) / 9, 0, 1);
       const noiseLbl = s < 1.6 ? 'weinig' : s < 3.5 ? 'matig' : s < 6 ? 'veel' : 'erg veel';
       const lightLbl = a.luma < 70 ? 'donker' : a.luma > 170 ? 'licht' : 'normaal licht';
       const moveLbl = mf < 0.25 ? 'rustig' : mf < 0.65 ? 'wat beweging' : 'veel beweging';
       return {
-        denoise: Math.round(clamp(den, 8, 70)), sharpen: Math.round(clamp(sharpen, 15, 45)),
+        denoise: Math.round(clamp(den, 8, 42)), sharpen: Math.round(clamp(sharpen, 12, 32)),
         summary: `${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${a.red > 0.18 ? ', veel rood (denoise begrensd)' : ''}`
       };
     }

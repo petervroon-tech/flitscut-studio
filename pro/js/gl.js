@@ -94,19 +94,19 @@ void main(){
     col = mix(col, acc/16.0, 1.0);
   }
   if (u_denoise > 0.001) {
-    float sr = mix(0.05, 0.16, u_denoise);
+    float sr = mix(0.025, 0.075, u_denoise);
     vec3 sum = vec3(0.0); float ws = 0.0;
     for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++){
-      vec3 s = tap(uv + vec2(float(x),float(y))*u_texel*1.4);
+      vec3 s = tap(uv + vec2(float(x),float(y))*u_texel*1.2);
       vec3 d = s - col;
-      float w = exp(-dot(d,d)/(2.0*sr*sr) - float(x*x+y*y)*0.35);
+      float w = exp(-dot(d,d)/(2.0*sr*sr) - float(x*x+y*y)*0.45);
       sum += s*w; ws += w;
     }
-    col = mix(col, sum/ws, min(1.0, u_denoise*1.15));
+    col = mix(col, sum/ws, min(0.75, u_denoise*0.80));
   }
   if (u_sharpen > 0.001) {
     vec3 b = (tap(uv+vec2(u_texel.x,0.0))+tap(uv-vec2(u_texel.x,0.0))+tap(uv+vec2(0.0,u_texel.y))+tap(uv-vec2(0.0,u_texel.y)))*0.25;
-    col += (col-b)*u_sharpen*1.6;
+    col = clamp(col + clamp((col-b)*u_sharpen*0.70, -0.07, 0.07), 0.0, 1.0);
   }
 
   // ----- Color Board -----

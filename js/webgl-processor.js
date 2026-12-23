@@ -69,19 +69,16 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
   if (strength <= 0.01) return center;
 
   float centerLuma = luma(center);
-  float sigmaS = 0.95 + strength * 1.25;
-  float sigmaL = 0.025 + strength * 0.065; // Ultra-tight luma edge preservation
-  float sigmaC = 0.028 + strength * 0.065; // Tight chroma edge preservation (prevents red/color bleed)
+  float sigmaS = 0.85 + strength * 0.90;
+  float sigmaL = 0.016 + strength * 0.036; // Tight luma edge preservation (no plastic skin)
+  float sigmaC = 0.020 + strength * 0.040; // Tight chroma edge preservation (prevents red/color bleed)
   float invTwoSigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS);
   float invTwoSigmaL2 = 1.0 / (2.0 * sigmaL * sigmaL);
   float invTwoSigmaC2 = 1.0 / (2.0 * sigmaC * sigmaC);
 
   vec3 sum = vec3(0.0);
   float weightSum = 0.0;
-  vec3 softSum = vec3(0.0);
-  float softWeightSum = 0.0;
-
-  float stepScale = 0.72 + strength * 0.28;
+  float stepScale = 0.68 + strength * 0.22;
 
   for (int x = -2; x <= 2; x++) {
     for (int y = -2; y <= 2; y++) {
@@ -98,14 +95,12 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outSoftMea
       float w = exp(-dist2 * invTwoSigmaS2 - (dL * dL) * invTwoSigmaL2 - chromaDist2 * invTwoSigmaC2);
       sum += sampleCol * w;
       weightSum += w;
-
-      float sw = exp(-dist2 * 0.18);
-      softSum += sampleCol * sw;
-      softWeightSum += sw;
     }
   }
-  outSoftMean = softSum / max(softWeightSum, 0.0001);
-  return sum / max(weightSum, 0.0001);
+  outSoftMean = center;
+  vec3 denoised = sum / max(weightSum, 0.0001);
+  // Keep at least ~22% natural micro-texture so faces never turn waxy/plastic
+  return mix(center, denoised, min(0.78, strength * 0.85));
 }
 
 void main() {
@@ -142,22 +137,26 @@ void main() {
     col = mix(col, vec3(r, col.g, b), clamp(u_impulse * 1.2, 0.0, 1.0));
   }
 
-  // 4. Crisp Fresh Edge-Aware Clarity & Sharpen (uses denoised detail, never re-adds noise)
-  if (u_sharpen > 0.01 || u_spatialDenoise > 0.05) {
-    vec3 detail = col - softMean;
-    float edgeMask = smoothstep(0.006, 0.045, length(detail));
-    float clarityAmt = (u_spatialDenoise * 0.55) + (u_sharpen * 1.4);
-    col = clamp(col + detail * edgeMask * clarityAmt, 0.0, 1.0);
+  // 4. Subtle Halo-Free Sharpen (clamped overshoot prevents bloated/plastic edges)
+  if (u_sharpen > 0.01) {
+    vec3 nb = (
+      texture(u_videoTex, clamp(uv + vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv - vec2(u_texelSize.x, 0.0), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv + vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb +
+      texture(u_videoTex, clamp(uv - vec2(0.0, u_texelSize.y), 0.0, 1.0)).rgb
+    ) * 0.25;
+    vec3 centerOrig = softMean;
+    vec3 hi = clamp((centerOrig - nb) * (u_sharpen * 0.65), -0.07, 0.07);
+    col = clamp(col + hi, 0.0, 1.0);
   }
 
-  // 5. Temporal Denoise (blend with previous frame if motion isn't huge)
+  // 5. Temporal Denoise (only static background noise, capped to avoid waxy motion)
   if (u_temporalDenoise > 0.01 && u_hasPrevFrame > 0.5 && u_impulse < 0.15) {
     vec2 prevUv = vec2(v_uv.x, 1.0 - v_uv.y);
     vec3 prev = texture(u_prevTex, prevUv).rgb;
     float diff = length(col - prev);
-    // Adaptive weight: avoid ghosting on fast motion
-    float motionMask = smoothstep(0.22, 0.03, diff);
-    col = mix(col, prev, u_temporalDenoise * motionMask);
+    float motionMask = smoothstep(0.12, 0.015, diff);
+    col = mix(col, prev, min(0.25, u_temporalDenoise * 0.65) * motionMask);
   }
 
   // 6. Skin-Tone-Safe Color Pop & Emotion Contrast
