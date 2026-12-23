@@ -1,8 +1,8 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.0';
-import { MultiTrackManager } from './multitrack.js?v=2.3.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.1';
+import { MultiTrackManager } from './multitrack.js?v=2.3.1';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.1';
 
 const PRESETS = {
   flitsend: {
@@ -2325,21 +2325,79 @@ class FlitsCutApp {
       const actualMime = mimeType || recorder.mimeType || 'video/mp4';
       const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
       const outBlob = new Blob(chunks, { type: actualMime });
-      const url = URL.createObjectURL(outBlob);
+      const baseName = customName.replace(/\.(mp4|webm)$/i, '');
+      const filename = `${baseName}.${ext}`;
+      this._openSaveDialog(outBlob, filename);
+    }
+  }
+
+  _openSaveDialog(blob, filename) {
+    const modal = document.getElementById('saveExportModal');
+    const sub = document.getElementById('saveExportSubtitle');
+    const btnPick = document.getElementById('btnSavePickFolder');
+    const btnShare = document.getElementById('btnSaveShareSheet');
+    const btnDl = document.getElementById('btnSaveDirectDownload');
+    const btnClose = document.getElementById('btnCloseSaveExport');
+    if (!modal) return;
+
+    const mb = (blob.size / 1048576).toFixed(1);
+    if (sub) sub.textContent = `${filename} • ${mb} MB`;
+
+    const file = new File([blob], filename, { type: blob.type || 'video/mp4' });
+    const canPick = typeof window.showSaveFilePicker === 'function';
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+
+    btnPick.style.display = canPick ? 'block' : 'none';
+    btnShare.style.display = canShare ? 'block' : 'none';
+
+    const close = () => { modal.style.display = 'none'; };
+    btnClose.onclick = close;
+    modal.onclick = (e) => { if (e.target === modal) close(); };
+
+    btnPick.onclick = async () => {
+      try {
+        const ext = filename.endsWith('.webm') ? '.webm' : '.mp4';
+        const mime = ext === '.webm' ? 'video/webm' : 'video/mp4';
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: 'Videobestand', accept: { [mime]: [ext] } }]
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        close();
+      } catch (err) {
+        if (err && err.name !== 'AbortError') alert('Opslaan mislukt: ' + err.message);
+      }
+    };
+
+    btnShare.onclick = async () => {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        close();
+      } catch (err) {
+        if (err && err.name !== 'AbortError') alert('Delen/opslaan mislukt: ' + err.message);
+      }
+    };
+
+    btnDl.onclick = () => {
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const baseName = customName.replace(/\.(mp4|webm)$/i, '');
-      a.download = `${baseName}.${ext}`;
+      a.download = filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-    }
+      close();
+    };
+
+    modal.style.display = 'flex';
   }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.3.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.3.1').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }

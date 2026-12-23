@@ -93,5 +93,24 @@
     setTimeout(() => URL.revokeObjectURL(url), 8000);
   };
 
+  VC.saveWithPicker = async (blob, name) => {
+    const ext = name.endsWith('.webm') ? '.webm' : '.mp4';
+    const mime = ext === '.webm' ? 'video/webm' : 'video/mp4';
+    const handle = await window.showSaveFilePicker({
+      suggestedName: name,
+      types: [{ description: 'Videobestand', accept: { [mime]: [ext] } }]
+    });
+    const w = await handle.createWritable();
+    await w.write(blob);
+    await w.close();
+  };
+
+  VC.shareFileObj = (blob, name) => {
+    try {
+      const f = new File([blob], name, { type: blob.type || 'video/mp4' });
+      return navigator.canShare && navigator.canShare({ files: [f] }) ? f : null;
+    } catch (e) { return null; }
+  };
+
   VC.wait = (ms) => new Promise((r) => setTimeout(r, ms));
 })();

@@ -642,13 +642,47 @@
         api.close();
         if (res.cancelled) { VC.toast('Export gestopt'); return; }
         const ext = /mp4/.test(res.mime) ? 'mp4' : 'webm';
-        VC.download(res.blob, `${safe}.${ext}`);
-        VC.toast(`Klaar: ${safe}.${ext} (${(res.blob.size / 1048576).toFixed(1)} MB)`, 4500);
+        this._openSaveModal(res.blob, `${safe}.${ext}`);
       } catch (err) {
         api.close();
         VC.toast('Export mislukt: ' + (err.message || err), 6000);
         E().exporting = false;
       }
+    },
+
+    _openSaveModal(blob, filename) {
+      const mb = (blob.size / 1048576).toFixed(1);
+      const shareFile = VC.shareFileObj(blob, filename);
+      const canPick = typeof window.showSaveFilePicker === 'function';
+      const btns = [];
+      let mod = null;
+      if (canPick) btns.push(el('button', {
+        class: 'btn primary', text: '📁 Kies map & opslaan…',
+        onclick: async () => {
+          try { await VC.saveWithPicker(blob, filename); mod && mod.close(); VC.toast(`Opgeslagen: ${filename}`); }
+          catch (err) { if (err && err.name !== 'AbortError') VC.toast('Opslaan mislukt: ' + err.message, 5000); }
+        }
+      }));
+      if (shareFile) btns.push(el('button', {
+        class: 'btn primary', text: '📤 Kies locatie (Bestanden / Foto\'s)…',
+        onclick: async () => {
+          try { await navigator.share({ files: [shareFile], title: filename }); mod && mod.close(); VC.toast(`Gedeeld/opgeslagen: ${filename}`); }
+          catch (err) { if (err && err.name !== 'AbortError') VC.toast('Opslaan mislukt: ' + err.message, 5000); }
+        }
+      }));
+      btns.push(el('button', {
+        class: canPick || shareFile ? 'btn' : 'btn primary', text: '⬇️ Direct naar Downloads',
+        onclick: () => { VC.download(blob, filename); mod && mod.close(); VC.toast(`Gedownload: ${filename} (${mb} MB)`, 4500); }
+      }));
+      mod = VC.modal({
+        title: 'Waar wil je de video opslaan?',
+        body: [
+          el('p', { text: `${filename} (${mb} MB)` }),
+          el('p', { class: 'hint', text: 'Kies zelf een map op je Mac/pc, of bewaar in Bestanden/Foto\'s op iPad of iPhone.' }),
+          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px' } }, ...btns)
+        ],
+        buttons: [{ label: 'Sluit' }]
+      });
     },
 
     /* ---------- help & over ---------- */

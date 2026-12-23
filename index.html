@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.3.0" />
+  <link rel="stylesheet" href="styles.css?v=2.3.1" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.3.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.3.1</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -568,7 +568,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.3.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.3.1 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -716,11 +716,30 @@
     </div>
   </div>
 
+  <!-- Save Destination Modal -->
+  <div id="saveExportModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div>
+          <h2>Waar wil je de video opslaan?</h2>
+          <span id="saveExportSubtitle" class="subtitle">Kies een map of locatie</span>
+        </div>
+        <button id="btnCloseSaveExport" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <p class="help-text" style="margin:0;">Kies zelf de map op je Mac/pc, of bewaar in Bestanden/Foto's op je iPad of iPhone.</p>
+        <button id="btnSavePickFolder" class="btn btn-primary" style="display:none;">📁 Kies map &amp; opslaan…</button>
+        <button id="btnSaveShareSheet" class="btn btn-primary" style="display:none;">📤 Kies locatie (Bestanden / Foto's)…</button>
+        <button id="btnSaveDirectDownload" class="btn btn-secondary">⬇️ Direct naar Downloads</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden source video element (must NOT be display:none so iOS Safari decodes frames for WebGL!) -->
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.3.0"></script>
+  <script type="module" src="js/app.js?v=2.3.1"></script>
 </body>
 
 </html>

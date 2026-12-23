@@ -370,6 +370,12 @@
       const hasShp = ac.effects.some((x) => x.type === 'sharpen' && x.enabled);
       log('autotune effects na append', JSON.stringify(ac.effects));
       ok(hasDen && hasShp, 'AutoTune past denoise + sharpen automatisch toe bij plaatsen');
+      // Opslagkiezer-modal
+      VC.cmd._openSaveModal(new Blob([new Uint8Array(1024)], { type: 'video/mp4' }), '@Vroonphoto.mp4');
+      const mText = document.body.innerText || '';
+      ok(/Waar wil je de video opslaan\?/.test(mText) && /Direct naar Downloads/.test(mText), 'VroonCut Pro opslagkiezer-modal opent');
+      const closeBtn = Array.from(document.querySelectorAll('.modal button')).find((b) => b.textContent === 'Sluit');
+      if (closeBtn) closeBtn.click();
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
