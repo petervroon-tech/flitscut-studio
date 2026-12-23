@@ -42,13 +42,19 @@
   function frameStats(el, cv, g) {
     g.drawImage(el, 0, 0, cv.width, cv.height);
     const d = g.getImageData(0, 0, cv.width, cv.height).data, n = cv.width * cv.height;
-    const Y = new Float32Array(n); let sumY = 0, red = 0, mx = 0;
+    const Y = new Float32Array(n), hist = new Uint32Array(256);
+    let sumY = 0, red = 0, mx = 0;
     for (let p = 0, q = 0; q < n; p += 4, q++) {
       const r = d[p], gr = d[p + 1], b = d[p + 2], y = 0.299 * r + 0.587 * gr + 0.114 * b;
       Y[q] = y; sumY += y; if (y > mx) mx = y;
+      hist[clamp(Math.round(y), 0, 255)]++;
       if (r > 110 && r > gr * 1.6 && r > b * 1.6) red++;
     }
-    return { Y, luma: sumY / n, red: red / n, max: mx };
+    let acc = 0, p05 = 0, p95 = 255;
+    for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= n * 0.05) { p05 = b; break; } }
+    acc = 0;
+    for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= n * 0.95) { p95 = b; break; } }
+    return { Y, luma: sumY / n, red: red / n, max: mx, range: p95 - p05 };
   }
   function smallLuma(el, cv, g) {
     g.drawImage(el, 0, 0, cv.width, cv.height);
@@ -73,7 +79,7 @@
         const cw = Math.min(640, vw), ch = Math.max(2, Math.round(cw * vh / vw));
         const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d', { willReadFrequently: true });
         const sv = document.createElement('canvas'); sv.width = 80; sv.height = Math.max(2, Math.round(80 * vh / vw)); const sg = sv.getContext('2d', { willReadFrequently: true });
-        const sig = [], lum = [], red = [], mot = []; let usable = 0;
+        const sig = [], lum = [], red = [], mot = [], rng = []; let usable = 0;
         const span = Math.max(0.3, t1 - t0);
         for (let i = 0; i < samples; i++) {
           if (opts.shouldCancel && opts.shouldCancel()) return null;
@@ -81,12 +87,12 @@
           if (!(await seekTo(el, t))) continue;
           const a = smallLuma(el, sv, sg), st = frameStats(el, cv, g);
           if (st.max < 3) continue;
-          usable++; sig.push(VC.estimateNoiseSigma(st.Y, cw, ch)); lum.push(st.luma); red.push(st.red);
+          usable++; sig.push(VC.estimateNoiseSigma(st.Y, cw, ch)); lum.push(st.luma); red.push(st.red); rng.push(st.range);
           if (await seekTo(el, t + 0.2)) { const b = smallLuma(el, sv, sg); let d = 0; for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]); mot.push(d / a.length); }
           if (opts.onProgress) opts.onProgress((i + 1) / samples);
         }
         if (usable < 2) return null;
-        return { sigma: median(sig), luma: mean(lum), red: mean(red), motion: mot.length ? median(mot) : 3, width: vw, height: vh };
+        return { sigma: median(sig), luma: mean(lum), red: mean(red), range: mean(rng), motion: mot.length ? median(mot) : 3, width: vw, height: vh };
       } finally { el.remove(); }
     },
 
@@ -104,9 +110,15 @@
       const noiseLbl = s < 1.6 ? 'weinig' : s < 3.5 ? 'matig' : s < 6 ? 'veel' : 'erg veel';
       const lightLbl = a.luma < 70 ? 'donker' : a.luma > 170 ? 'licht' : 'normaal licht';
       const moveLbl = mf < 0.25 ? 'rustig' : mf < 0.65 ? 'wat beweging' : 'veel beweging';
+      const rng = a.range != null ? a.range : 140;
+      const needsSparkle = rng < 125 || a.luma < 85;
+      const contrast = needsSparkle ? Math.round(clamp((125 - rng) / 125 * 8 + (a.luma < 85 ? 3 : 0), 3, 8)) : 0;
+      const sat = needsSparkle && a.red <= 0.18 ? (rng < 105 ? 6 : 4) : 0;
+      const sparkLbl = needsSparkle ? `, lichte sprankeling (+${contrast} contrast${sat ? ', +' + sat + ' kleur' : ''})` : ', sprankeling niet nodig';
       return {
         denoise: Math.round(clamp(den, 8, 42)), sharpen: Math.round(clamp(sharpen, 12, 32)),
-        summary: `${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${a.red > 0.18 ? ', veel rood (denoise begrensd)' : ''}`
+        contrast, sat,
+        summary: `${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${a.red > 0.18 ? ', veel rood (denoise begrensd)' : ''}${sparkLbl}`
       };
     }
   };

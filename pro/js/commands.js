@@ -87,6 +87,11 @@
           const e = cc.effects.find((x) => x.type === type);
           if (e) { e.amount = amt; e.enabled = true; } else cc.effects.push({ id: p.uid('f'), type, amount: amt, enabled: true });
         });
+        if (rec.contrast || rec.sat) {
+          cc.color = Object.assign(VC.defaultColor(), cc.color);
+          if (!cc.color.contrast) cc.color.contrast = rec.contrast || 0;
+          if (!cc.color.sat[0]) cc.color.sat[0] = rec.sat || 0;
+        }
       });
       VC.Inspector._self = false;
       VC.Inspector.render();

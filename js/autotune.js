@@ -64,14 +64,20 @@ function frameStats(video, cv, g) {
   const d = g.getImageData(0, 0, cv.width, cv.height).data;
   const n = cv.width * cv.height;
   const Y = new Float32Array(n);
+  const hist = new Uint32Array(256);
   let sumY = 0, red = 0;
   for (let p = 0, q = 0; q < n; p += 4, q++) {
     const r = d[p], gr = d[p + 1], b = d[p + 2];
     const y = 0.299 * r + 0.587 * gr + 0.114 * b;
     Y[q] = y; sumY += y;
+    hist[clamp(Math.round(y), 0, 255)]++;
     if (r > 110 && r > gr * 1.6 && r > b * 1.6) red++;
   }
-  return { Y, luma: sumY / n, red: red / n };
+  let acc = 0, p05 = 0, p95 = 255;
+  for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= n * 0.05) { p05 = b; break; } }
+  acc = 0;
+  for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= n * 0.95) { p95 = b; break; } }
+  return { Y, luma: sumY / n, red: red / n, range: p95 - p05 };
 }
 
 function smallLuma(video, cv, g) {
@@ -103,7 +109,7 @@ export async function analyzeVideo(video, opts = {}) {
   const sv = document.createElement('canvas'); sv.width = 80; sv.height = Math.max(2, Math.round(80 * vh / vw));
   const sg = sv.getContext('2d', { willReadFrequently: true });
 
-  const sigmas = [], lumas = [], reds = [], motions = [];
+  const sigmas = [], lumas = [], reds = [], motions = [], ranges = [];
   let usable = 0;
   try {
     for (let i = 0; i < samples; i++) {
@@ -117,6 +123,7 @@ export async function analyzeVideo(video, opts = {}) {
       sigmas.push(estimateNoiseSigma(st.Y, cw, ch));
       lumas.push(st.luma);
       reds.push(st.red);
+      ranges.push(st.range);
       if (await seekTo(video, t + 0.2)) {
         const b = smallLuma(video, sv, sg);
         let diff = 0;
@@ -134,6 +141,7 @@ export async function analyzeVideo(video, opts = {}) {
     sigma: median(sigmas),
     luma: mean(lumas),
     red: mean(reds),
+    range: mean(ranges),
     motion: motions.length ? median(motions) : 3,
     width: vw,
     height: vh,
@@ -174,12 +182,17 @@ export function recommend(a, waveform) {
   if (s > 5) sharpen += 0.04;
   sharpen = clamp(sharpen, 0.18, 0.36);
 
+  const rng = a.range != null ? a.range : 140;
+  const needsSparkle = rng < 125 || a.luma < 85;
+  const contrast = needsSparkle ? round2(1.0 + clamp((125 - rng) / 125 * 0.08 + (a.luma < 85 ? 0.03 : 0), 0.03, 0.08)) : 1.0;
+  const saturation = needsSparkle && a.red <= 0.18 ? round2(1.0 + (rng < 105 ? 0.06 : 0.04)) : 1.0;
+
   const st = {
     spatialDenoise: round2(spatial),
     temporalDenoise: round2(temporal),
     sharpen: round2(sharpen),
-    saturation: 1.0,
-    contrast: 1.0,
+    saturation,
+    contrast,
     bloom: 0.0,
     audioDenoiseEnabled: true,
     audioHighpass: 80,
@@ -200,7 +213,10 @@ export function recommend(a, waveform) {
   const lightLbl = a.luma < 70 ? 'donker' : a.luma > 170 ? 'licht' : 'normaal licht';
   const moveLbl = mf < 0.25 ? 'rustig' : mf < 0.65 ? 'wat beweging' : 'veel beweging';
   const redLbl = a.red > 0.18 ? ', veel rood (denoise begrensd)' : '';
-  const summary = `Beeld: ${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${redLbl} → denoise ${Math.round(st.spatialDenoise * 100)}% / ${Math.round(st.temporalDenoise * 100)}% • scherpte ${Math.round(st.sharpen * 100)}% • ${audioTxt}`;
+  const sparkLbl = needsSparkle
+    ? `lichte sprankeling (+${Math.round((contrast - 1) * 100)}% contrast${saturation > 1 ? ', +' + Math.round((saturation - 1) * 100) + '% kleur' : ''})`
+    : 'sprankeling niet nodig';
+  const summary = `Beeld: ${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${redLbl} → denoise ${Math.round(st.spatialDenoise * 100)}% / ${Math.round(st.temporalDenoise * 100)}% • scherpte ${Math.round(st.sharpen * 100)}% • ${sparkLbl} • ${audioTxt}`;
   return { state: st, summary, motionFactor: mf };
 }
 
