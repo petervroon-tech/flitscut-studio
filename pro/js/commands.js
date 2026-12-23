@@ -706,9 +706,15 @@
       if (shareFile) btns.push(el('button', {
         class: 'btn primary', text: '📤 Kies locatie (Bestanden / Foto\'s)…',
         onclick: async () => {
-          try { await navigator.share({ files: [shareFile], title: filename }); mod && mod.close(); VC.toast(`Gedeeld/opgeslagen: ${filename}`); }
-          catch (err) { if (err && err.name !== 'AbortError') VC.toast('Opslaan mislukt: ' + err.message, 5000); }
+          try { await navigator.share({ files: [shareFile] }); mod && mod.close(); VC.toast(`Gedeeld/opgeslagen: ${filename}`); }
+          catch (err) { if (err && err.name !== 'AbortError') VC.toast('Gebruik "Open video" en tik op [↑] → Bewaar in Bestanden (' + err.message + ')', 6000); }
         }
+      }));
+      const openUrl = URL.createObjectURL(blob);
+      btns.push(el('a', {
+        class: 'btn', text: '🎬 Open video (Safari Deel-knop [↑])',
+        href: openUrl, target: '_blank', rel: 'noopener',
+        style: { textAlign: 'center', textDecoration: 'none' }
       }));
       btns.push(el('button', {
         class: canPick || shareFile ? 'btn' : 'btn primary', text: '⬇️ Direct naar Downloads',

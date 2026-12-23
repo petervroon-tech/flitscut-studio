@@ -2374,12 +2374,18 @@ class FlitsCutApp {
     const sub = document.getElementById('saveExportSubtitle');
     const btnPick = document.getElementById('btnSavePickFolder');
     const btnShare = document.getElementById('btnSaveShareSheet');
+    const btnOpen = document.getElementById('btnSaveOpenTab');
     const btnDl = document.getElementById('btnSaveDirectDownload');
+    const msgEl = document.getElementById('saveExportMsg');
     const btnClose = document.getElementById('btnCloseSaveExport');
     if (!modal) return;
 
     const mb = (blob.size / 1048576).toFixed(1);
     if (sub) sub.textContent = `${filename} • ${mb} MB`;
+    if (msgEl) { msgEl.style.display = 'none'; msgEl.textContent = ''; }
+
+    const blobUrl = URL.createObjectURL(blob);
+    if (btnOpen) btnOpen.href = blobUrl;
 
     const cleanMime = filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
     const file = new File([blob], filename, { type: cleanMime });
@@ -2390,7 +2396,10 @@ class FlitsCutApp {
     btnPick.style.display = canPick ? 'block' : 'none';
     btnShare.style.display = canShare ? 'block' : 'none';
 
-    const close = () => { modal.style.display = 'none'; };
+    const close = () => {
+      modal.style.display = 'none';
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    };
     btnClose.onclick = close;
     modal.onclick = (e) => { if (e.target === modal) close(); };
 
@@ -2407,28 +2416,30 @@ class FlitsCutApp {
         await w.close();
         close();
       } catch (err) {
-        if (err && err.name !== 'AbortError') alert('Opslaan mislukt: ' + err.message);
+        if (err && err.name !== 'AbortError' && msgEl) {
+          msgEl.style.display = 'block';
+          msgEl.textContent = 'Opslaan mislukt: ' + err.message;
+        }
       }
     };
 
     btnShare.onclick = async () => {
       try {
-        await navigator.share({ files: [file], title: filename });
+        await navigator.share({ files: [file] });
         close();
       } catch (err) {
-        if (err && err.name !== 'AbortError') {
-          alert('Kies locatie via Deel-menu lukte niet op deze browser (' + err.message + '). Gebruik "Direct naar Downloads" — in iPad Safari kun je daarna rechtsboven bij Downloads het bestand verplaatsen naar elke map in Bestanden.');
+        if (err && err.name !== 'AbortError' && msgEl) {
+          msgEl.style.display = 'block';
+          msgEl.textContent = 'Safari Deel-menu kon het bestand niet direct openen (' + err.message + '). Gebruik "Open video (Safari Deel-knop [↑])" en tik daarna rechtsboven op [↑] → Bewaar in Bestanden.';
         }
       }
     };
 
     btnDl.onclick = () => {
-      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = blobUrl;
       a.download = filename;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
       close();
     };
 
