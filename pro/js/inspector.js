@@ -107,9 +107,12 @@
       const P = VC.project;
       const nm = el('input', { type: 'text', value: P.name });
       nm.addEventListener('change', () => { P.snapshot(); P.name = nm.value || 'Project'; P.changed(); });
+      const at = el('input', { type: 'checkbox' }); at.checked = VC.cmd.isAutoTuneEnabled();
+      at.addEventListener('change', () => VC.cmd.setAutoTuneEnabled(at.checked));
       body.append(
         this.sect('Project', [
           el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Naam' }), nm),
+          el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Auto-kwaliteit' }), el('label', null, at, ' Ruis & scherpte bij laden')),
           el('dl', { class: 'info-grid' },
             el('dt', { text: 'Formaat' }), el('dd', { text: `${P.width}×${P.height}` }),
             el('dt', { text: 'Framesnelheid' }), el('dd', { text: P.fps + ' fps' }),
@@ -243,6 +246,11 @@
             el('div', { style: { display: 'flex', gap: '6px', marginTop: '6px' } },
               el('button', { class: 'btn primary', text: c.stabilized ? 'Opnieuw stabiliseren…' : 'Stabiliseer…', onclick: () => VC.cmd.stabilize() }),
               c.stabilized ? el('button', { class: 'btn', text: 'Herstel', onclick: () => VC.cmd.unstabilize() }) : null)
+          ], false));
+          body.append(this.sect('Auto ruis & scherpte', [
+            el('div', { class: 'hint', text: 'Meet ruis, licht, beweging en rood-aandeel en stelt Ruisonderdrukking + Verscherpen in.' }),
+            el('div', { style: { marginTop: '6px' } },
+              el('button', { class: 'btn primary', text: '🤖 Analyseer & pas toe…', onclick: () => VC.cmd.autoTune() }))
           ], false));
         }
       }

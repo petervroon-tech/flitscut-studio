@@ -74,6 +74,37 @@
       S.focus = 'timeline';
       VC.setSel([c.id]);
       E().dirty = true;
+      if (c.kind === 'video' && this.isAutoTuneEnabled()) this._autoTuneClipBg(c.id);
+    },
+    isAutoTuneEnabled() { try { return localStorage.getItem('vc_autotune') !== '0'; } catch (e) { return true; } },
+    setAutoTuneEnabled(on) { try { localStorage.setItem('vc_autotune', on ? '1' : '0'); } catch (e) {} },
+    _applyAutoRec(clipId, rec, silent) {
+      const p = P(), c = p.clip(clipId);
+      if (!c) return;
+      VC.Inspector._self = true;
+      p.setProps([clipId], (cc) => {
+        [['denoise', rec.denoise], ['sharpen', rec.sharpen]].forEach(([type, amt]) => {
+          const e = cc.effects.find((x) => x.type === type);
+          if (e) { e.amount = amt; e.enabled = true; } else cc.effects.push({ id: p.uid('f'), type, amount: amt, enabled: true });
+        });
+      });
+      VC.Inspector._self = false;
+      VC.Inspector.render();
+      if (!silent) VC.toast(`Auto: ${rec.summary} → ruis ${rec.denoise}%, scherpte ${rec.sharpen}%`, 5000);
+    },
+    async _autoTuneClipBg(clipId) {
+      const p = P(), c = p.clip(clipId), a = c && p.assets[c.assetId];
+      if (!c || !a || a.kind !== 'video' || !a.url) return;
+      if (a.autoTune) { this._applyAutoRec(clipId, a.autoTune, false); return; }
+      if (a._tuning) return;
+      a._tuning = true;
+      try {
+        const res = await VC.AutoTune.analyze(a, 0, Math.max(0.5, a.duration || 1), { samples: 5 });
+        if (!res) return;
+        a.autoTune = VC.AutoTune.recommend(res);
+        this._applyAutoRec(clipId, a.autoTune, false);
+      } catch (e) { /* negeren op achtergrond */ }
+      finally { a._tuning = false; }
     },
     append() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'append'); },
     insert() { const a = this.srcAsset(); if (a) this._place(VC.clipFromAsset(a), 'insert'); },
@@ -204,6 +235,33 @@
       const ids = VC.selIds();
       P().setProps(ids, (c) => { if (c.keys) { delete c.keys.posX; delete c.keys.posY; } if (c.stabilized) { c.scale = Math.round(c.scale / 1.1 * 10) / 10; c.stabilized = false; } });
       VC.Inspector.render();
+    },
+
+    autoTune() {
+      const c = VC.selClips().find((x) => x.kind === 'video' && P().assets[x.assetId]);
+      if (!c) { VC.toast('Selecteer eerst een videoclip.'); return; }
+      const a = P().assets[c.assetId];
+      if (!a || !a.url) { VC.toast('Videobron niet beschikbaar.'); return; }
+      E().pause();
+      let cancel = false;
+      const bar = el('i'), st = el('p', { text: 'Beeld wordt geanalyseerd…' });
+      const mod = VC.modal({
+        title: 'Auto ruis & scherpte', sticky: true,
+        body: [st, el('div', { class: 'progress' }, bar), el('p', { class: 'hint', text: 'Meet ruis, licht, beweging en rood-aandeel voor de optimale ruisonderdrukking en verscherping.' })],
+        buttons: [{ label: 'Annuleer', action: () => { cancel = true; } }]
+      });
+      VC.AutoTune.analyze(a, c.srcIn, c.srcIn + Math.max(0.5, c.duration), {
+        samples: 5,
+        onProgress: (f) => { bar.style.width = Math.round(f * 100) + '%'; st.textContent = `Beeld wordt geanalyseerd… ${Math.round(f * 100)}%`; },
+        shouldCancel: () => cancel
+      }).then((res) => {
+        mod.close();
+        if (cancel) { VC.toast('Analyse geannuleerd'); return; }
+        if (!res) { VC.toast('Kon deze clip niet automatisch analyseren.'); return; }
+        const rec = VC.AutoTune.recommend(res);
+        a.autoTune = rec;
+        this._applyAutoRec(c.id, rec, false);
+      }).catch((err) => { mod.close(); VC.toast('Analyse mislukt: ' + err.message, 5000); });
     },
 
     addSubtitle() {
@@ -717,7 +775,7 @@
       { label: 'Clip', items: [
         { label: 'Voeg toe aan einde', sc: 'E', cmd: 'append' }, { label: 'Voeg in', sc: 'W', cmd: 'insert' }, { label: 'Verbind met storyline', sc: 'Q', cmd: 'connect' }, { label: 'Overschrijf', sc: 'D', cmd: 'overwrite' }, 'sep',
         { label: 'Voeg Cross Dissolve toe', sc: '⌘T', cmd: 'addTransition' }, { label: 'Basis-titel toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[0]] }, { label: '@Vroonphoto-credit toevoegen', cmd: 'addTitle', args: [VC.TITLE_PRESETS[6]] }, 'sep',
-        { label: 'Stilstaand beeld (freeze frame)', sc: '⌥F', cmd: 'freezeFrame' }, { label: 'Omgekeerd afspelen aan/uit', cmd: 'toggleReverse', enabled: hasSel }, { label: 'Stabiliseer…', cmd: 'stabilize', enabled: hasSel }, { label: 'Dupliceer', sc: '⌘D', cmd: 'duplicate', enabled: hasSel }, 'sep',
+        { label: 'Stilstaand beeld (freeze frame)', sc: '⌥F', cmd: 'freezeFrame' }, { label: 'Omgekeerd afspelen aan/uit', cmd: 'toggleReverse', enabled: hasSel }, { label: 'Stabiliseer…', cmd: 'stabilize', enabled: hasSel }, { label: 'Auto ruis & scherpte…', cmd: 'autoTune', enabled: hasSel }, { label: 'Dupliceer', sc: '⌘D', cmd: 'duplicate', enabled: hasSel }, 'sep',
         { label: 'Verwijder stiltes…', cmd: 'removeSilence', enabled: hasSel }, { label: 'Markers op beats', cmd: 'beatMarkers', enabled: hasSel }, { label: 'Splits op markers', cmd: 'splitAtMarkers' }, { label: 'Wis alle markers', cmd: 'clearMarkers' }, 'sep',
         { label: 'Ondertitel toevoegen…', cmd: 'addSubtitle' }, { label: 'Importeer ondertitels (.srt)…', cmd: 'importSRT' }, { label: 'Exporteer ondertitels (.srt)', cmd: 'exportSRT' }, { label: 'Auto-ondertitels (experimenteel)…', cmd: 'autoSubtitles' }, 'sep',
         { label: 'Audio losmaken', sc: '⇧⌘S', cmd: 'detachAudio', enabled: hasSel }, { label: 'Clip aan/uit', sc: 'V', cmd: 'toggleEnable', enabled: hasSel }, 'sep',

@@ -357,6 +357,19 @@
       const html = document.getElementById('inspector') ? document.getElementById('inspector').innerHTML : document.body.innerHTML;
       ok(/Omgekeerd/.test(html), 'inspector toont Omgekeerd');
       ok(/Stabilisatie/.test(html), 'inspector toont Stabilisatie');
+      ok(/Auto ruis/.test(html), 'inspector toont Auto ruis & scherpte');
+      // AutoTune: unit + automatische toepassing bij append
+      const rClean = VC.AutoTune.recommend({ sigma: 0.5, luma: 120, red: 0, motion: 1, width: 1920, height: 1080 });
+      const rNoisy = VC.AutoTune.recommend({ sigma: 6, luma: 50, red: 0, motion: 1, width: 960, height: 540 });
+      const rRed = VC.AutoTune.recommend({ sigma: 8, luma: 120, red: 0.35, motion: 1, width: 1280, height: 720 });
+      ok(rNoisy.denoise > rClean.denoise, 'AutoTune: meer ruis geeft sterkere denoise');
+      ok(rRed.denoise <= 55, 'AutoTune: veel rood begrenst denoise');
+      await VC.wait(2200);
+      const ac = P.clip(clipId);
+      const hasDen = ac.effects.some((x) => x.type === 'denoise' && x.enabled);
+      const hasShp = ac.effects.some((x) => x.type === 'sharpen' && x.enabled);
+      log('autotune effects na append', JSON.stringify(ac.effects));
+      ok(hasDen && hasShp, 'AutoTune past denoise + sharpen automatisch toe bij plaatsen');
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
