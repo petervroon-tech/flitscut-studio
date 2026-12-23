@@ -1,22 +1,22 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.2';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.2';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.2';
-import { MultiTrackManager } from './multitrack.js?v=2.3.2';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.2';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.3.3';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.3.3';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.3.3';
+import { MultiTrackManager } from './multitrack.js?v=2.3.3';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.3.3';
 
 const PRESETS = {
   flitsend: {
-    spatialDenoise: 0.25,
-    temporalDenoise: 0.15,
-    sharpen: 0.45,
+    spatialDenoise: 0.22,
+    temporalDenoise: 0.08,
+    sharpen: 0.25,
     flashIntensity: 0.85,
     zoomPunch: 0.65,
     rgbSplit: 0.65,
     shake: 0.45,
     effectDecay: 0.24,
-    saturation: 1.32,
-    contrast: 1.18,
-    bloom: 0.35,
+    saturation: 1.0,
+    contrast: 1.0,
+    bloom: 0.0,
     audioDenoiseEnabled: true,
     audioHighpass: 80,
     audioLowpass: 14000,
@@ -230,9 +230,9 @@ const PRESETS = {
     rgbSplit: 0.4,
     shake: 0.25,
     effectDecay: 0.28,
-    saturation: 1.15,
-    contrast: 1.08,
-    bloom: 0.2,
+    saturation: 1.0,
+    contrast: 1.0,
+    bloom: 0.0,
     audioDenoiseEnabled: true,
     audioHighpass: 80,
     audioLowpass: 12000,
@@ -655,16 +655,16 @@ class FlitsCutApp {
         if (st === 'vroonphoto') {
           // Tuned for live concert, stage lighting & event aftermovies (@Vroonphoto)
           this.state.highlightClipSec = 2.2;
-          this.state.spatialDenoise = 0.45;
-          this.state.temporalDenoise = 0.22;
-          this.state.sharpen = 0.45;
+          this.state.spatialDenoise = 0.28;
+          this.state.temporalDenoise = 0.10;
+          this.state.sharpen = 0.25;
           this.state.flashIntensity = 0.42;
           this.state.zoomPunch = 0.38;
           this.state.rgbSplit = 0.08;
           this.state.shake = 0.05;
-          this.state.contrast = 1.12;
-          this.state.saturation = 1.15;
-          this.state.bloom = 0.22;
+          this.state.contrast = 1.0;
+          this.state.saturation = 1.0;
+          this.state.bloom = 0.0;
           this.state.rhythmicCuts = true;
           this.state.hookFirst = true;
           this.el.toggleRhythmicCuts.checked = true;
@@ -2397,7 +2397,7 @@ class FlitsCutApp {
 window.addEventListener('DOMContentLoaded', () => {
   new FlitsCutApp();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2.3.2').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=2.3.3').then((reg) => {
       reg.update().catch(() => { });
     }).catch(() => { });
   }
