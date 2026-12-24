@@ -99,24 +99,24 @@
     /** Vertaalt analyse naar effect-hoeveelheden (0..100) van VroonCut Pro + leesbare uitleg. */
     recommend(a) {
       const s = a.sigma;
-      let sp = clamp(0.12 + (s - 1.0) * 0.05, 0.12, 0.38);
-      if (a.luma < 70) sp += 0.03;
-      sp = clamp(sp, 0.12, 0.40);
-      let den = sp * 100 * 1.05;
-      if (a.red > 0.18) den = Math.min(den, 35); // rood blijft strak, nooit plastic
-      let sh = 0.24 + (a.width < 1000 ? 0.04 : 0) + (s > 5 ? 0.03 : 0);
-      const sharpen = clamp(sh, 0.18, 0.34) * 85;
+      let sp = clamp(0.24 + (s - 1.0) * 0.07, 0.24, 0.52);
+      if (a.luma < 75) sp += 0.04;
+      sp = clamp(sp, 0.24, 0.55);
+      let den = sp * 100;
+      if (a.red > 0.18) den = Math.min(den, 42); // rood blijft strak, nooit plastic
+      let sh = 0.30 + (a.width < 1000 ? 0.05 : 0) + (s > 4 ? 0.04 : 0);
+      const sharpen = clamp(sh, 0.26, 0.42) * 90;
       const mf = clamp((a.motion - 2.5) / 9, 0, 1);
       const noiseLbl = s < 1.6 ? 'weinig' : s < 3.5 ? 'matig' : s < 6 ? 'veel' : 'erg veel';
       const lightLbl = a.luma < 70 ? 'donker' : a.luma > 170 ? 'licht' : 'normaal licht';
       const moveLbl = mf < 0.25 ? 'rustig' : mf < 0.65 ? 'wat beweging' : 'veel beweging';
       const rng = a.range != null ? a.range : 140;
       const needsSparkle = rng < 125 || a.luma < 85;
-      const contrast = needsSparkle ? Math.round(clamp((125 - rng) / 125 * 8 + (a.luma < 85 ? 3 : 0), 3, 8)) : 0;
-      const sat = needsSparkle && a.red <= 0.18 ? (rng < 105 ? 6 : 4) : 0;
-      const sparkLbl = needsSparkle ? `, lichte sprankeling (+${contrast} contrast${sat ? ', +' + sat + ' kleur' : ''})` : ', sprankeling niet nodig';
+      const contrast = needsSparkle ? Math.round(clamp(6 + (125 - rng) / 125 * 6 + (a.luma < 85 ? 2 : 0), 6, 12)) : 6;
+      const sat = needsSparkle && a.red <= 0.18 ? (rng < 105 ? 6 : 4) : 2;
+      const sparkLbl = needsSparkle ? `, lichte sprankeling (+${contrast} diepte, +${sat} kleur)` : ', natuurlijke diepte (+6 contrast)';
       return {
-        denoise: Math.round(clamp(den, 8, 42)), sharpen: Math.round(clamp(sharpen, 12, 32)),
+        denoise: Math.round(clamp(den, 20, 55)), sharpen: Math.round(clamp(sharpen, 20, 38)),
         contrast, sat,
         summary: `${noiseLbl} ruis, ${lightLbl}, ${moveLbl}${a.red > 0.18 ? ', veel rood (denoise begrensd)' : ''}${sparkLbl}`
       };

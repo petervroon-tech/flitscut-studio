@@ -364,9 +364,9 @@
       const rNoisy = VC.AutoTune.recommend({ sigma: 6, luma: 50, red: 0, range: 140, motion: 1, width: 960, height: 540 });
       const rRed = VC.AutoTune.recommend({ sigma: 8, luma: 120, red: 0.35, range: 160, motion: 1, width: 1280, height: 720 });
       ok(rNoisy.denoise > rClean.denoise, 'AutoTune: meer ruis geeft sterkere denoise');
-      ok(rRed.denoise <= 55, 'AutoTune: veel rood begrenst denoise');
-      ok(rClean.contrast === 0 && rClean.sat === 0, 'AutoTune: contrastrijk beeld geen extra sprankeling');
-      ok(rFlat.contrast > 0 && rFlat.contrast <= 8 && rFlat.sat > 0 && rFlat.sat <= 6, 'AutoTune: vlak beeld krijgt subtiele sprankeling');
+      ok(rRed.denoise <= 42, 'AutoTune: veel rood begrenst denoise');
+      ok(rClean.contrast === 6 && rFlat.contrast > rClean.contrast, 'AutoTune: natuurlijke diepte + extra bij vlak beeld');
+      ok(rFlat.contrast <= 12 && rFlat.sat > 0 && rFlat.sat <= 6, 'AutoTune: vlak beeld krijgt subtiele sprankeling');
       await VC.wait(2200);
       const ac = P.clip(clipId);
       const hasDen = ac.effects.some((x) => x.type === 'denoise' && x.enabled);

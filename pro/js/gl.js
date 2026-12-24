@@ -117,32 +117,25 @@ void main(){
     float sC = (0.055 + u_denoise*0.110)*sb;
     float i2S = 1.0/(2.0*sS*sS), i2Y = 1.0/(2.0*sY*sY), i2C = 1.0/(2.0*sC*sC);
     float sumY = 0.0, wY = 0.0; vec2 sumC = vec2(0.0); float wC = 0.0;
-    float stepS = 0.78 + u_denoise*0.25;
+    float stepS = 0.90 + u_denoise*0.35;
     for (int x=-2;x<=2;x++) for (int y=-2;y<=2;y++){
-      vec2 bo = vec2(float(x),float(y))*u_texel*stepS;
-      vec3 sYCC = rgb2ycc(tap(uv + bo*0.88));
-      vec3 scYCC = rgb2ycc(tap(uv + bo*1.42));
-      float d2 = float(x*x+y*y), dY = sYCC.x - cYCC.x; vec2 dC = scYCC.yz - cYCC.yz;
-      float dYc = scYCC.x - cYCC.x, c2 = dot(dC,dC);
-      float wy = exp(-d2*i2S - dY*dY*i2Y - dot(sYCC.yz-cYCC.yz, sYCC.yz-cYCC.yz)*(i2C*0.35));
+      vec3 sYCC = rgb2ycc(tap(uv + vec2(float(x),float(y))*u_texel*stepS));
+      float d2 = float(x*x+y*y), dY = sYCC.x - cYCC.x; vec2 dC = sYCC.yz - cYCC.yz;
+      float c2 = dot(dC,dC);
+      float wy = exp(-d2*i2S - dY*dY*i2Y - c2*(i2C*0.35));
       sumY += sYCC.x*wy; wY += wy;
-      float wc = exp(-d2*(i2S*0.50) - dYc*dYc*(i2Y*0.08) - c2*i2C);
-      sumC += scYCC.yz*wc; wC += wc;
+      float wc = exp(-d2*(i2S*0.45) - dY*dY*(i2Y*0.08) - c2*i2C);
+      sumC += sYCC.yz*wc; wC += wc;
     }
-    float cleanY = mix(cYCC.x, sumY/max(wY,0.0001), min(0.76, 0.35 + u_denoise*0.90));
-    vec2 cleanC = mix(cYCC.yz, sumC/max(wC,0.0001), min(0.94, 0.50 + u_denoise*1.05));
+    float cleanY = mix(cYCC.x, sumY/max(wY,0.0001), min(0.76, 0.38 + u_denoise*0.90));
+    vec2 cleanC = mix(cYCC.yz, sumC/max(wC,0.0001), min(0.95, 0.55 + u_denoise*1.05));
     col = ycc2rgb(vec3(cleanY, cleanC));
-    if (u_denoise > 0.12) {
-      float gs = dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)) + fract(u_time)*43.17;
-      float mc = (fract(sin(gs)*43758.5453) - 0.5) * (0.014 * u_denoise);
-      col = clamp(col + vec3(mc), 0.0, 1.0);
-    }
   }
-  if (u_sharpen > 0.001) {
+  if (u_sharpen > 0.01) {
     vec3 b = (tap(uv+vec2(u_texel.x,0.0))+tap(uv-vec2(u_texel.x,0.0))+tap(uv+vec2(0.0,u_texel.y))+tap(uv-vec2(0.0,u_texel.y)))*0.25;
     vec3 df = col - b;
-    float em = smoothstep(0.04, 0.14, length(df));
-    col = clamp(col + clamp(df*u_sharpen*0.70*em, -0.07, 0.07), 0.0, 1.0);
+    float em = smoothstep(0.012, 0.045, length(df));
+    col = clamp(col + clamp(df*u_sharpen*0.95*em, -0.09, 0.09), 0.0, 1.0);
   }
 
   // ----- Color Board -----

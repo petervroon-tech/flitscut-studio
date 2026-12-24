@@ -168,24 +168,24 @@ export function audioFloorDb(waveform) {
 /** Vertaalt de analyse naar instellingen + leesbare uitleg. */
 export function recommend(a, waveform) {
   const s = a.sigma;
-  let spatial = clamp(0.12 + (s - 1.0) * 0.05, 0.12, 0.38);
-  if (a.luma < 70) spatial += 0.03;
-  if (a.red > 0.18) spatial = Math.min(spatial, 0.34); // rood blijft strak i.p.v. wollig
-  spatial = clamp(spatial, 0.12, 0.40);
+  let spatial = clamp(0.24 + (s - 1.0) * 0.07, 0.24, 0.52);
+  if (a.luma < 75) spatial += 0.04;
+  if (a.red > 0.18) spatial = Math.min(spatial, 0.42); // rood blijft strak i.p.v. wollig
+  spatial = clamp(spatial, 0.24, 0.55);
 
   const mf = clamp((a.motion - 2.5) / 9, 0, 1); // 0 = rustig, 1 = veel beweging
-  const tbase = clamp(0.05 + (s - 1.0) * 0.025, 0.04, 0.16);
-  const temporal = tbase * (1 - 0.95 * mf);
+  const tbase = clamp(0.08 + (s - 1.0) * 0.035, 0.06, 0.20);
+  const temporal = tbase * (1 - 0.90 * mf);
 
-  let sharpen = 0.24;
-  if (a.width < 1000) sharpen += 0.05;
-  if (s > 5) sharpen += 0.04;
-  sharpen = clamp(sharpen, 0.18, 0.36);
+  let sharpen = 0.30;
+  if (a.width < 1000) sharpen += 0.06;
+  if (s > 4) sharpen += 0.05;
+  sharpen = clamp(sharpen, 0.28, 0.45);
 
   const rng = a.range != null ? a.range : 140;
   const needsSparkle = rng < 125 || a.luma < 85;
-  const contrast = needsSparkle ? round2(1.0 + clamp((125 - rng) / 125 * 0.08 + (a.luma < 85 ? 0.03 : 0), 0.03, 0.08)) : 1.0;
-  const saturation = needsSparkle && a.red <= 0.18 ? round2(1.0 + (rng < 105 ? 0.06 : 0.04)) : 1.0;
+  const contrast = needsSparkle ? round2(1.06 + clamp((125 - rng) / 125 * 0.06 + (a.luma < 85 ? 0.02 : 0), 0.02, 0.06)) : 1.06;
+  const saturation = needsSparkle && a.red <= 0.18 ? round2(1.0 + (rng < 105 ? 0.06 : 0.04)) : 1.02;
 
   const st = {
     spatialDenoise: round2(spatial),
