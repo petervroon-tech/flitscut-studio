@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.7.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.7.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.7.0';
-import { MultiTrackManager } from './multitrack.js?v=2.7.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.7.0';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.7.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.8.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.8.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.8.0';
+import { MultiTrackManager } from './multitrack.js?v=2.8.0';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.8.0';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.8.0';
 
 const PRESETS = {
   flitsend: {
@@ -409,6 +409,7 @@ class FlitsCutApp {
       btnPlayPause: document.getElementById('btnPlayPause'),
       btnStop: document.getElementById('btnStop'),
       btnAddMarker: document.getElementById('btnAddMarker'),
+      btnSnapshotPhoto: document.getElementById('btnSnapshotPhoto'),
       btnExport: document.getElementById('btnExport'),
       btnDemo: document.getElementById('btnDemo'),
       fileInput: document.getElementById('fileInput'),
@@ -1066,6 +1067,9 @@ class FlitsCutApp {
       if (!this.hasVideo) return;
       this.addFlashMarker(this.video.currentTime);
     });
+    if (this.el.btnSnapshotPhoto) {
+      this.el.btnSnapshotPhoto.addEventListener('click', () => this.promptPhotoSnapshot());
+    }
 
     // Marker generators
     this.el.btnAutoBpm.addEventListener('click', () => {
@@ -1275,6 +1279,7 @@ class FlitsCutApp {
       this.el.btnPlayPause.disabled = false;
       this.el.btnStop.disabled = false;
       this.el.btnAddMarker.disabled = false;
+      if (this.el.btnSnapshotPhoto) this.el.btnSnapshotPhoto.disabled = false;
       this.el.btnExport.disabled = false;
       this.el.btnAutoBpm.disabled = false;
       this.el.btnDetectBeats.disabled = false;
@@ -2428,7 +2433,9 @@ class FlitsCutApp {
     const blobUrl = URL.createObjectURL(blob);
     if (btnOpen) btnOpen.href = blobUrl;
 
-    const cleanMime = filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+    const cleanMime = filename.endsWith('.png') ? 'image/png'
+      : (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) ? 'image/jpeg'
+      : filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
     const canPick = typeof window.showSaveFilePicker === 'function';
     const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
     const canShare = typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [new File([new Uint8Array(1)], filename, { type: cleanMime })] }));
@@ -2445,11 +2452,11 @@ class FlitsCutApp {
 
     btnPick.onclick = async () => {
       try {
-        const ext = filename.endsWith('.webm') ? '.webm' : '.mp4';
-        const mime = ext === '.webm' ? 'video/webm' : 'video/mp4';
+        const ext = filename.endsWith('.png') ? '.png' : (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) ? '.jpg' : filename.endsWith('.webm') ? '.webm' : '.mp4';
+        const desc = cleanMime.startsWith('image/') ? 'Afbeelding' : 'Videobestand';
         const handle = await window.showSaveFilePicker({
           suggestedName: filename,
-          types: [{ description: 'Videobestand', accept: { [mime]: [ext] } }]
+          types: [{ description: desc, accept: { [cleanMime]: [ext] } }]
         });
         const w = await handle.createWritable();
         await w.write(blob);
@@ -2485,6 +2492,100 @@ class FlitsCutApp {
     };
 
     modal.style.display = 'flex';
+  }
+
+  promptPhotoSnapshot() {
+    if (!this.hasVideo) return;
+    if (!this.video.paused) this.video.pause();
+    if (this.mtPlaying) this.togglePlay();
+
+    const modal = document.getElementById('photoExportModal');
+    const nameIn = document.getElementById('photoFilenameInput');
+    const resSel = document.getElementById('photoResSelect');
+    const customRow = document.getElementById('photoCustomRow');
+    const cwIn = document.getElementById('photoCustomW');
+    const chIn = document.getElementById('photoCustomH');
+    const fmtSel = document.getElementById('photoFormatSelect');
+    const infoEl = document.getElementById('photoResInfo');
+    const btnOk = document.getElementById('btnConfirmPhotoModal');
+    const btnNo = document.getElementById('btnCancelPhotoModal');
+    const btnX = document.getElementById('btnClosePhotoModal');
+    if (!modal) return;
+
+    const getSize = () => {
+      if (resSel.value === 'custom') {
+        const w = Math.max(64, Math.min(8192, parseInt(cwIn.value, 10) || 1920));
+        const h = Math.max(64, Math.min(8192, parseInt(chIn.value, 10) || 1080));
+        return [w % 2 === 0 ? w : w - 1, h % 2 === 0 ? h : h - 1];
+      }
+      return this._calcExportSize(resSel.value);
+    };
+    const updateInfo = () => {
+      customRow.style.display = resSel.value === 'custom' ? 'flex' : 'none';
+      const [w, h] = getSize();
+      infoEl.textContent = `Foto-uitvoer: ${w}×${h} px (inclusief ruisonderdrukking & scherpte)`;
+    };
+    updateInfo();
+
+    const onRes = () => {
+      if (resSel.value === 'custom') {
+        const [dw, dh] = this._calcExportSize('2160');
+        cwIn.value = dw; chIn.value = dh;
+      }
+      updateInfo();
+    };
+    const cleanup = () => {
+      modal.style.display = 'none';
+      resSel.removeEventListener('change', onRes);
+      cwIn.removeEventListener('input', updateInfo);
+      chIn.removeEventListener('input', updateInfo);
+      btnOk.removeEventListener('click', onConfirm);
+      btnNo.removeEventListener('click', cleanup);
+      btnX.removeEventListener('click', cleanup);
+    };
+    const onConfirm = () => {
+      const [pw, ph] = getSize();
+      const mime = fmtSel.value || 'image/png';
+      const raw = (nameIn.value || '@Vroonphoto-foto').trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
+      const ext = mime === 'image/jpeg' ? 'jpg' : 'png';
+      cleanup();
+      this._captureHighResPhoto(`${raw}.${ext}`, pw, ph, mime);
+    };
+
+    resSel.addEventListener('change', onRes);
+    cwIn.addEventListener('input', updateInfo);
+    chIn.addEventListener('input', updateInfo);
+    btnOk.addEventListener('click', onConfirm);
+    btnNo.addEventListener('click', cleanup);
+    btnX.addEventListener('click', cleanup);
+    modal.style.display = 'flex';
+  }
+
+  _captureHighResPhoto(filename, pw, ph, mime = 'image/png') {
+    const prevW = this.canvas.width, prevH = this.canvas.height;
+    const prevCompare = this.state.compare;
+    this.state.compare = false;
+    try {
+      this.glProcessor.resize(pw, ph);
+      this.glProcessor.resetTemporal();
+      const activeClip = this._isMultiTrackActive() ? this.multiTrack.getActiveVideoClipAt(this.timelineTime) : null;
+      const srcEl = (activeClip && activeClip.mediaEl) ? activeClip.mediaEl : this.video;
+      const t = this._isMultiTrackActive() ? this.timelineTime : (this.video.currentTime || 0);
+      const overlay = this._renderSocialOverlay(t);
+      this.glProcessor.render(srcEl, this.state, t, 0, 0, overlay);
+      this.canvas.toBlob((blob) => {
+        this.state.compare = prevCompare;
+        this.glProcessor.resize(prevW, prevH);
+        this.glProcessor.resetTemporal();
+        this.needsRender = true;
+        if (blob) this._openSaveDialog(blob, filename);
+      }, mime, 0.95);
+    } catch (err) {
+      this.state.compare = prevCompare;
+      this.glProcessor.resize(prevW, prevH);
+      this.needsRender = true;
+      alert('Foto maken mislukt: ' + err.message);
+    }
   }
 }
 

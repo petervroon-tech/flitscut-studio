@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.7.0" />
+  <link rel="stylesheet" href="styles.css?v=2.8.0" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.7.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.8.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -121,6 +121,10 @@
             <button id="btnAddMarker" class="btn btn-flash btn-sm" disabled
               title="Voeg flits-impact toe op huidige tijd (F)">
               ⚡ Flits Marker (F)
+            </button>
+            <button id="btnSnapshotPhoto" class="btn btn-secondary btn-sm" disabled
+              title="Zet stil en maak een foto in gekozen resolutie">
+              📷 Foto
             </button>
           </div>
           <div class="timecode" id="timecode">00:00.00 / 00:00.00</div>
@@ -567,7 +571,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.7.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.8.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -749,11 +753,59 @@
     </div>
   </div>
 
+  <!-- Snapshot Photo Modal -->
+  <div id="photoExportModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div>
+          <h2>Foto maken van stilstaand beeld</h2>
+          <span class="subtitle">Kies of voer zelf de resolutie in (van laag tot 8K)</span>
+        </div>
+        <button id="btnClosePhotoModal" class="btn-icon" title="Sluiten">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <label for="photoFilenameInput" style="color:var(--text); font-weight:600;">Bestandsnaam:</label>
+        <input id="photoFilenameInput" type="text" value="@Vroonphoto-foto"
+          style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:15px; outline:none;" />
+        <label for="photoResSelect" style="color:var(--text); font-weight:600;">Resolutie (laag → hoog):</label>
+        <select id="photoResSelect"
+          style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:14px; outline:none;">
+          <option value="480">480p (SD — laag)</option>
+          <option value="720">720p (HD)</option>
+          <option value="1080">1080p (Full HD)</option>
+          <option value="1440">1440p (2K QHD)</option>
+          <option value="2160" selected>4K UHD (2160p — hoog)</option>
+          <option value="4320">8K UHD (4320p — ultrahoog)</option>
+          <option value="original">Bronresolutie (origineel)</option>
+          <option value="custom">Zelf invoeren (breedte × hoogte)…</option>
+        </select>
+        <div id="photoCustomRow" style="display:none; gap:8px; align-items:center;">
+          <input id="photoCustomW" type="number" min="64" max="8192" step="2" value="3840" placeholder="Breedte"
+            style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text);" />
+          <span>×</span>
+          <input id="photoCustomH" type="number" min="64" max="8192" step="2" value="2160" placeholder="Hoogte"
+            style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text);" />
+        </div>
+        <label for="photoFormatSelect" style="color:var(--text); font-weight:600;">Formaat:</label>
+        <select id="photoFormatSelect"
+          style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:14px; outline:none;">
+          <option value="image/png">PNG (maximale scherpte, verliesvrij)</option>
+          <option value="image/jpeg">JPEG (95% kwaliteit, compacter)</option>
+        </select>
+        <div id="photoResInfo" class="help-text" style="margin:0;"></div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button id="btnCancelPhotoModal" class="btn btn-secondary">Annuleren</button>
+          <button id="btnConfirmPhotoModal" class="btn btn-primary">📷 Maak Foto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden source video element (must NOT be display:none so iOS Safari decodes frames for WebGL!) -->
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.7.0"></script>
+  <script type="module" src="js/app.js?v=2.8.0"></script>
 </body>
 
 </html>

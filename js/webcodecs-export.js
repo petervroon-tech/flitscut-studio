@@ -3,8 +3,8 @@
  * Rendert elk frame exact op vaste 30fps tijdstempels (geen real-time opname),
  * zodat export op iPad/iPhone en desktop nooit stroperig wordt.
  */
-import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.7.0';
-import { openDiskExportStream } from './opfs-writer.js?v=2.7.0';
+import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.8.0';
+import { openDiskExportStream } from './opfs-writer.js?v=2.8.0';
 
 function seekTo(video, t, timeoutMs = 2500) {
   return new Promise((resolve) => {
@@ -110,7 +110,7 @@ export async function exportWithWebCodecs(opts) {
   const spd = state.playbackSpeed || 1;
   const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
   const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const disk = await openDiskExportStream('./js/opfs-worker.js?v=2.7.0', 'export.mp4');
+  const disk = await openDiskExportStream('./js/opfs-worker.js?v=2.8.0', 'export.mp4');
   // Zonder OPFS-schijfopslag (bijv. file://) blijft Safari streng op RAM: beperk dan lengte/resolutie
   const maxSec = (w * h <= 1280 * 720) ? 180 : 90;
   if (!disk && isIOS && (totalSec > maxSec || w * h > 1920 * 1080)) return null;

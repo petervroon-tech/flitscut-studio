@@ -93,12 +93,14 @@
     setTimeout(() => URL.revokeObjectURL(url), 8000);
   };
 
+  const _mimeOf = (n) => n.endsWith('.png') ? 'image/png' : (n.endsWith('.jpg') || n.endsWith('.jpeg')) ? 'image/jpeg' : n.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+
   VC.saveWithPicker = async (blob, name) => {
-    const ext = name.endsWith('.webm') ? '.webm' : '.mp4';
-    const mime = ext === '.webm' ? 'video/webm' : 'video/mp4';
+    const ext = name.endsWith('.png') ? '.png' : (name.endsWith('.jpg') || name.endsWith('.jpeg')) ? '.jpg' : name.endsWith('.webm') ? '.webm' : '.mp4';
+    const mime = _mimeOf(name);
     const handle = await window.showSaveFilePicker({
       suggestedName: name,
-      types: [{ description: 'Videobestand', accept: { [mime]: [ext] } }]
+      types: [{ description: mime.startsWith('image/') ? 'Afbeelding' : 'Videobestand', accept: { [mime]: [ext] } }]
     });
     const w = await handle.createWritable();
     await w.write(blob);
@@ -107,7 +109,7 @@
 
   VC.shareFileObj = (blob, name) => {
     try {
-      const cleanMime = name.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+      const cleanMime = _mimeOf(name);
       const f = new File([blob], name, { type: cleanMime });
       const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
       return typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [f] })) ? f : null;

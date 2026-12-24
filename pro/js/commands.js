@@ -452,16 +452,73 @@
       VC.toast(`Kleurbalans: belichting ${Math.round(exp)}, contrast ${Math.round(contrast)}, temperatuur ${Math.round(temp)}`);
     },
 
-    async snapshotPhoto() {
+    snapshotPhoto() {
       const e = E();
-      e.pause(); e.dirty = true;
-      await VC.wait(160);
-      e.canvas.toBlob((b) => {
-        if (!b) { VC.toast('Kon het beeld niet opslaan.'); return; }
-        const tc = VC.fmtTC(e.viewTime != null ? e.viewTime : e.time, e.project.fps).replace(/:/g, '-');
-        VC.download(b, `@Vroonphoto-beeld-${tc}.png`);
-        VC.toast('Beeld opgeslagen als foto (PNG)');
-      }, 'image/png');
+      e.pause();
+      const tc = VC.fmtTC(e.viewTime != null ? e.viewTime : e.time, e.project.fps).replace(/:/g, '-');
+      const name = el('input', { type: 'text', value: `@Vroonphoto-foto-${tc}` });
+      const resSel = el('select');
+      [
+        ['480', '480p (SD — laag)'],
+        ['720', '720p (HD)'],
+        ['1080', '1080p (Full HD)'],
+        ['1440', '1440p (2K QHD)'],
+        ['2160', '4K UHD (2160p — hoog)'],
+        ['4320', '8K UHD (4320p — ultrahoog)'],
+        ['auto', `Projectresolutie (${P().width}×${P().height})`],
+        ['custom', 'Zelf invoeren (breedte × hoogte)…']
+      ].forEach(([v, t]) => resSel.append(el('option', { value: v, text: t })));
+      resSel.value = '2160';
+      const cw = el('input', { type: 'number', value: 3840, min: 64, max: 8192, step: 2 });
+      const ch = el('input', { type: 'number', value: 2160, min: 64, max: 8192, step: 2 });
+      const customRow = el('div', { class: 'mrow', style: { display: 'none' } }, el('span', { text: 'Breedte × Hoogte' }), el('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, cw, el('span', { text: '×' }), ch));
+      const fmtSel = el('select');
+      [['image/png', 'PNG (maximale scherpte)'], ['image/jpeg', 'JPEG (95% kwaliteit)']].forEach(([v, t]) => fmtSel.append(el('option', { value: v, text: t })));
+      const info = el('p', { class: 'hint' });
+      const getSize = () => {
+        if (resSel.value === 'custom') {
+          const w = Math.max(64, Math.min(8192, parseInt(cw.value, 10) || 1920));
+          const h = Math.max(64, Math.min(8192, parseInt(ch.value, 10) || 1080));
+          return [w % 2 === 0 ? w : w - 1, h % 2 === 0 ? h : h - 1];
+        }
+        return this._calcExportSize(resSel.value);
+      };
+      const upd = () => {
+        customRow.style.display = resSel.value === 'custom' ? 'flex' : 'none';
+        const [w, h] = getSize();
+        info.textContent = `Foto-uitvoer: ${w}×${h} px (inclusief kleur & ruisonderdrukking)`;
+      };
+      upd();
+      resSel.addEventListener('change', () => { if (resSel.value === 'custom') { const [dw, dh] = this._calcExportSize('2160'); cw.value = dw; ch.value = dh; } upd(); });
+      cw.addEventListener('input', upd); ch.addEventListener('input', upd);
+      VC.modal({
+        title: 'Foto maken van stilstaand beeld',
+        body: [
+          el('div', { class: 'mrow' }, el('span', { text: 'Bestandsnaam' }), name),
+          el('div', { class: 'mrow' }, el('span', { text: 'Resolutie' }), resSel),
+          customRow,
+          el('div', { class: 'mrow' }, el('span', { text: 'Formaat' }), fmtSel),
+          info
+        ],
+        buttons: [{ label: 'Annuleer' }, {
+          label: '📷 Maak Foto', primary: true,
+          action: () => {
+            const [pw, ph] = getSize();
+            const mime = fmtSel.value || 'image/png';
+            const ext = mime === 'image/jpeg' ? 'jpg' : 'png';
+            const safe = (name.value || `@Vroonphoto-foto-${tc}`).replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
+            const prevW = e.canvas.width, prevH = e.canvas.height;
+            e.gl.resize(pw, ph);
+            e._render(e.viewTime != null ? e.viewTime : e.time);
+            e.canvas.toBlob((b) => {
+              e.gl.resize(prevW, prevH);
+              e.dirty = true;
+              if (!b) { VC.toast('Kon het beeld niet opslaan.'); return; }
+              this._openSaveModal(b, `${safe}.${ext}`);
+            }, mime, 0.95);
+          }
+        }]
+      });
     },
 
     /* ---------- bereik en markers ---------- */

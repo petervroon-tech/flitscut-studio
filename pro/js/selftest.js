@@ -384,6 +384,12 @@
       const r4k = VC.cmd._calcExportSize('2160');
       ok(r720[0] === 1280 && r720[1] === 720, 'resolutie 720p = 1280x720');
       ok(r4k[0] === 3840 && r4k[1] === 2160, 'resolutie 4K = 3840x2160');
+      // Foto van stilstaand beeld met resolutiekeuze
+      VC.cmd.snapshotPhoto();
+      const phTxt = document.body.innerText || '';
+      ok(/Foto maken van stilstaand beeld/.test(phTxt), 'foto-modal opent met resolutiekeuze');
+      const phCancel = Array.from(document.querySelectorAll('.modal button')).find((b) => b.textContent === 'Annuleer');
+      if (phCancel) phCancel.click();
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
