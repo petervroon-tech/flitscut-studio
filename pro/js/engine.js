@@ -391,6 +391,156 @@
     }
 
     /* ---------- export ---------- */
+    async _pickCodec(w, h, bitrate, fps) {
+      const list = (w * h > 1920 * 1080)
+        ? ['avc1.640033', 'avc1.4d0033', 'avc1.420033', 'avc1.64002a', 'avc1.42001f']
+        : ['avc1.64002a', 'avc1.4d002a', 'avc1.42001f'];
+      for (const codec of list) {
+        try {
+          const cfg = { codec, width: w, height: h, bitrate, framerate: fps };
+          const r = await VideoEncoder.isConfigSupported(cfg);
+          if (r && r.supported) return cfg;
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async _renderAudioOffline(dur) {
+      const P = this.main;
+      const aClips = P.clips.filter((c) => {
+        if (!c.enabled || c.audioMuted || c.reverse) return false;
+        const a = P.assets[c.assetId];
+        return a && a.url && (a.kind === 'audio' || (a.kind === 'video' && a.hasAudio !== false));
+      });
+      if (!aClips.length) return { hasAudio: false, buf: null };
+      if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return { hasAudio: true, buf: null };
+      const sup = await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }).catch(() => ({ supported: false }));
+      if (!sup || !sup.supported) return { hasAudio: true, buf: null };
+
+      const decodedMap = new Map();
+      const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        for (const c of aClips) {
+          const a = P.assets[c.assetId];
+          if (decodedMap.has(a.id)) continue;
+          if (a.size && a.size > 150 * 1024 * 1024) return { hasAudio: true, buf: null };
+          const ab = await (await fetch(a.url)).arrayBuffer();
+          decodedMap.set(a.id, await tmpCtx.decodeAudioData(ab));
+        }
+      } catch (e) {
+        return { hasAudio: true, buf: null };
+      } finally {
+        tmpCtx.close().catch(() => {});
+      }
+
+      const sr = 48000;
+      const off = new OfflineAudioContext(2, Math.max(1, Math.ceil(dur * sr)), sr);
+      for (const c of aClips) {
+        const db = decodedMap.get(c.assetId);
+        if (!db) continue;
+        const src = off.createBufferSource();
+        src.buffer = db;
+        src.playbackRate.value = c.speed || 1;
+        const g = off.createGain();
+        const volLin = Math.pow(10, (c.volume || 0) / 20);
+        const s0 = Math.max(0, c.start), d = Math.max(0.05, c.duration);
+        const fi = Math.min(c.fadeIn || 0, d * 0.45), fo = Math.min(c.fadeOut || 0, d * 0.45);
+        g.gain.setValueAtTime(fi > 0 ? 0 : volLin, s0);
+        if (fi > 0) g.gain.linearRampToValueAtTime(volLin, s0 + fi);
+        if (fo > 0) {
+          g.gain.setValueAtTime(volLin, Math.max(s0, s0 + d - fo));
+          g.gain.linearRampToValueAtTime(0, s0 + d);
+        }
+        src.connect(g);
+        g.connect(off.destination);
+        src.start(s0, Math.max(0, c.srcIn || 0), d * (c.speed || 1));
+      }
+      return { hasAudio: true, buf: await off.startRendering() };
+    }
+
+    async _exportWebCodecs(opts, ew, eh, dur, fps, bitrate) {
+      if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || !window.Mp4Muxer) return null;
+      const vCfg = await this._pickCodec(ew, eh, bitrate, fps);
+      if (!vCfg) return null;
+      const au = await this._renderAudioOffline(dur);
+      if (au.hasAudio && !au.buf) return null; // val terug op MediaRecorder zodat geluid behouden blijft
+
+      const target = new window.Mp4Muxer.ArrayBufferTarget();
+      const muxer = new window.Mp4Muxer.Muxer({
+        target,
+        video: { codec: 'avc', width: ew, height: eh },
+        audio: au.buf ? { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 } : undefined,
+        fastStart: 'in-memory'
+      });
+
+      let encErr = null;
+      const vEnc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { encErr = e; } });
+      vEnc.configure(vCfg);
+      let aEnc = null;
+      if (au.buf) {
+        aEnc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { encErr = e; } });
+        aEnc.configure({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 });
+      }
+
+      const seekWait = (el, targetT) => new Promise((res) => {
+        const tgt = clamp(targetT, 0, Math.max(0, (el.duration || 1) - 0.02));
+        if (Math.abs(el.currentTime - tgt) < 0.002 && el.readyState >= 2) { res(); return; }
+        let done = false;
+        const fin = () => { if (done) return; done = true; el.removeEventListener('seeked', fin); clearTimeout(to); res(); };
+        const to = setTimeout(fin, 2500);
+        el.addEventListener('seeked', fin);
+        el.currentTime = tgt;
+      });
+
+      const totalFrames = Math.max(1, Math.round(dur * fps));
+      const frameUs = Math.round(1_000_000 / fps);
+      for (let f = 0; f < totalFrames; f++) {
+        if ((opts.shouldCancel && opts.shouldCancel()) || encErr) break;
+        const t = Math.min(dur - 0.001, f / fps);
+        this.time = t;
+        this._updateSlots(t, false);
+        const layers = this.layersAt(t);
+        for (const L of layers) {
+          if (L.slot && L.slot.el && L.srcT != null) {
+            await seekWait(L.slot.el, L.srcT);
+            L.slot.dirtyTex = true;
+          }
+        }
+        this._render(t);
+        while (vEnc.encodeQueueSize > 6 && !(opts.shouldCancel && opts.shouldCancel())) await VC.wait(10);
+        const vf = new VideoFrame(this.canvas, { timestamp: f * frameUs, duration: frameUs });
+        vEnc.encode(vf, { keyFrame: f % (fps * 2) === 0 });
+        vf.close();
+        if (opts.onProgress) opts.onProgress(clamp((f + 1) / totalFrames, 0, 1));
+      }
+
+      const cancelled = !!(opts.shouldCancel && opts.shouldCancel());
+      if (cancelled) {
+        try { vEnc.close(); } catch (e) {}
+        try { aEnc && aEnc.close(); } catch (e) {}
+        return { cancelled: true, blob: new Blob(), mime: 'video/mp4' };
+      }
+      if (encErr) throw encErr;
+
+      if (aEnc && au.buf) {
+        const ch0 = au.buf.getChannelData(0), ch1 = au.buf.numberOfChannels > 1 ? au.buf.getChannelData(1) : ch0;
+        const block = 1024;
+        for (let off = 0; off < ch0.length; off += block) {
+          const len = Math.min(block, ch0.length - off);
+          const planar = new Float32Array(len * 2);
+          planar.set(ch0.subarray(off, off + len), 0);
+          planar.set(ch1.subarray(off, off + len), len);
+          const ad = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round((off / 48000) * 1e6), data: planar });
+          aEnc.encode(ad); ad.close();
+          if (aEnc.encodeQueueSize > 16) await VC.wait(5);
+        }
+        await aEnc.flush(); aEnc.close();
+      }
+      await vEnc.flush(); vEnc.close();
+      muxer.finalize();
+      return { blob: new Blob([target.buffer], { type: 'video/mp4' }), mime: 'video/mp4', cancelled: false };
+    }
+
     async exportMain(opts) {
       opts = opts || {};
       this.setContext('timeline');
@@ -404,6 +554,11 @@
       const ew = opts.width || prevW, eh = opts.height || prevH;
       if (ew !== prevW || eh !== prevH) this.gl.resize(ew, eh);
       try {
+        const bitrate = Math.round(Math.min(40e6, Math.max(4e6, ew * eh * P.fps * 0.09)));
+        try {
+          const wc = await this._exportWebCodecs(opts, ew, eh, dur, P.fps || 30, bitrate);
+          if (wc) return wc;
+        } catch (wcErr) { console.warn('WebCodecs fallback naar MediaRecorder:', wcErr); }
         this.time = 0; this.viewTime = null; this.dirty = true;
         await VC.wait(500);
         const stream = this.canvas.captureStream(P.fps);
@@ -411,8 +566,7 @@
         if (at) stream.addTrack(at);
         const cands = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
         const mime = cands.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-        const px = this.canvas.width * this.canvas.height;
-        const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(Math.min(40e6, Math.max(4e6, px * P.fps * 0.09))) }, mime ? { mimeType: mime } : {}));
+        const rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: bitrate }, mime ? { mimeType: mime } : {}));
         const chunks = [];
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         const stopped = new Promise((r) => { rec.onstop = r; });

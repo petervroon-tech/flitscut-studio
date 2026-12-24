@@ -1,8 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.4.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.4.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.4.1';
-import { MultiTrackManager } from './multitrack.js?v=2.4.1';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.4.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.6.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.6.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.6.0';
+import { MultiTrackManager } from './multitrack.js?v=2.6.0';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.6.0';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.6.0';
 
 const PRESETS = {
   flitsend: {
@@ -2262,8 +2263,47 @@ class FlitsCutApp {
       ? this.highlightSegments
       : [{ start: this.state.trimIn * this.duration, end: this.state.trimOut * this.duration }];
     const totalSpan = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start), 0));
+    const targetBitrate = exportBitrate(this.canvas.width, this.canvas.height, this.autoInfo ? this.autoInfo.motionFactor : 0.3);
 
     this.video.pause();
+
+    if (!this._isMultiTrackActive() && this.state.musicMode === 'none') {
+      try {
+        const wcRes = await exportWithWebCodecs({
+          video: this.video,
+          canvas: this.canvas,
+          glProcessor: this.glProcessor,
+          state: this.state,
+          segments,
+          bitrate: targetBitrate,
+          computeImpulse: (t) => this._computeImpulse(t),
+          computeCrossfade: (t) => this._computeCrossfade(t),
+          renderOverlay: (t) => this._renderSocialOverlay(t),
+          isCancelled: () => this.exportCancelled,
+          onProgress: (pct) => { this.el.exportProgressBar.style.width = `${pct.toFixed(1)}%`; },
+          onStatus: (txt) => { this.el.exportStatusText.textContent = txt; }
+        });
+        if (wcRes) {
+          this.state.compare = prevCompare;
+          this.el.compareDivider.style.display = prevCompare ? 'block' : 'none';
+          if (this.canvas.width !== prevW || this.canvas.height !== prevH) {
+            this.glProcessor.resize(prevW, prevH);
+            this.glProcessor.resetTemporal();
+            this.needsRender = true;
+          }
+          this.el.exportOverlay.style.display = 'none';
+          this.isExporting = false;
+          if (!wcRes.cancelled && wcRes.blob) {
+            const baseName = customName.replace(/\.(mp4|webm)$/i, '');
+            this._openSaveDialog(wcRes.blob, `${baseName}.mp4`);
+          }
+          return;
+        }
+      } catch (wcErr) {
+        console.warn('WebCodecs export viel terug op MediaRecorder:', wcErr);
+      }
+    }
+
     this.audioProcessor.ensureInit();
     const videoStream = this.canvas.captureStream(30);
     const audioTrack = this.audioProcessor.getExportAudioTrack();
@@ -2278,7 +2318,7 @@ class FlitsCutApp {
     ];
     const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
     const recorderOptions = {
-      videoBitsPerSecond: exportBitrate(this.canvas.width, this.canvas.height, this.autoInfo ? this.autoInfo.motionFactor : 0.3)
+      videoBitsPerSecond: targetBitrate
     };
     if (mimeType) recorderOptions.mimeType = mimeType;
 
