@@ -98,21 +98,23 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outCenter)
 
   for (int x = -2; x <= 2; x++) {
     for (int y = -2; y <= 2; y++) {
-      vec2 offset = vec2(float(x), float(y)) * u_texelSize * stepScale;
-      vec3 sYCC = rgb2ycc(texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb);
+      vec2 baseOff = vec2(float(x), float(y)) * u_texelSize * stepScale;
+      vec3 sYCC = rgb2ycc(texture(tex, clamp(uv + baseOff * 0.88, 0.0, 1.0)).rgb);
+      vec3 scYCC = rgb2ycc(texture(tex, clamp(uv + baseOff * 1.42, 0.0, 1.0)).rgb);
       float dist2 = float(x * x + y * y);
 
       float dY = sYCC.x - cYCC.x;
-      vec2 dC = sYCC.yz - cYCC.yz;
+      vec2 dC = scYCC.yz - cYCC.yz;
+      float dYc = scYCC.x - cYCC.x;
       float cDist2 = dot(dC, dC);
 
-      float wy = exp(-dist2 * inv2S - (dY * dY) * inv2Y - cDist2 * (inv2C * 0.35));
+      float wy = exp(-dist2 * inv2S - (dY * dY) * inv2Y - dot(sYCC.yz - cYCC.yz, sYCC.yz - cYCC.yz) * (inv2C * 0.35));
       sumY += sYCC.x * wy;
       wSumY += wy;
 
-      // Chroma filter ignores tiny luma grain, only stops at real luminance/chroma edges
-      float wc = exp(-dist2 * (inv2S * 0.55) - (dY * dY) * (inv2Y * 0.08) - cDist2 * inv2C);
-      sumC += sYCC.yz * wc;
+      // Dual-scale chroma filter kills larger color blotches while preserving sharp edges
+      float wc = exp(-dist2 * (inv2S * 0.50) - (dYc * dYc) * (inv2Y * 0.08) - cDist2 * inv2C);
+      sumC += scYCC.yz * wc;
       wSumC += wc;
     }
   }
@@ -169,13 +171,33 @@ void main() {
     col = clamp(col + hi, 0.0, 1.0);
   }
 
-  // 5. Temporal Denoise (only static background noise, capped to avoid waxy motion)
+  // 5. Motion-Compensated Temporal Denoise (9-tap local search prevents ghosting on slight motion)
   if (u_temporalDenoise > 0.01 && u_hasPrevFrame > 0.5 && u_impulse < 0.15) {
     vec2 prevUv = vec2(v_uv.x, 1.0 - v_uv.y);
-    vec3 prev = texture(u_prevTex, prevUv).rgb;
-    float diff = length(col - prev);
-    float motionMask = smoothstep(0.12, 0.015, diff);
-    col = mix(col, prev, min(0.25, u_temporalDenoise * 0.65) * motionMask);
+    vec3 bestPrev = texture(u_prevTex, prevUv).rgb;
+    float bestDiff = length(col - bestPrev);
+    vec2 step2 = u_texelSize * 2.0;
+    for (int mx = -1; mx <= 1; mx++) {
+      for (int my = -1; my <= 1; my++) {
+        if (mx == 0 && my == 0) continue;
+        vec3 cand = texture(u_prevTex, clamp(prevUv + vec2(float(mx), float(my)) * step2, 0.001, 0.999)).rgb;
+        float df = length(col - cand);
+        if (df < bestDiff) { bestDiff = df; bestPrev = cand; }
+      }
+    }
+    float motionMask = smoothstep(0.14, 0.015, bestDiff);
+    vec3 curYCC = rgb2ycc(col);
+    vec3 prvYCC = rgb2ycc(bestPrev);
+    float ty = mix(curYCC.x, prvYCC.x, min(0.28, u_temporalDenoise * 0.70) * motionMask);
+    vec2 tc = mix(curYCC.yz, prvYCC.yz, min(0.42, u_temporalDenoise * 0.95) * motionMask);
+    col = ycc2rgb(vec3(ty, tc));
+  }
+
+  // 5b. Subtle organic micro-texture (prevents waxy/plastic skin on strong denoise)
+  if (u_spatialDenoise > 0.12) {
+    float gSeed = dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)) + fract(u_time) * 43.17;
+    float micro = (fract(sin(gSeed) * 43758.5453) - 0.5) * (0.014 * u_spatialDenoise);
+    col = clamp(col + vec3(micro), 0.0, 1.0);
   }
 
   // 6. Skin-Tone-Safe Color Pop & Emotion Contrast
