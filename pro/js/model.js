@@ -7,7 +7,8 @@
 
   VC.defaultColor = () => ({
     temp: 0, tint: 0, contrast: 0,
-    exp: [0, 0, 0, 0], sat: [0, 0, 0, 0], hue: [0, 0, 0, 0], amt: [0, 0, 0, 0]
+    exp: [0, 0, 0, 0], sat: [0, 0, 0, 0], hue: [0, 0, 0, 0], amt: [0, 0, 0, 0],
+    ch: [0, 0, 0, 0, 0], deband: 35
   });
 
   VC.TRANSITIONS = [

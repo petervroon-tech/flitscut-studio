@@ -11,6 +11,20 @@
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_pos;
 out vec2 v_uv;
+float hueWeight(vec3 c, float targetDeg) {
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+  float d = mx - mn;
+  if (d < 0.02) return 0.0;
+  float h = 0.0;
+  if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+  else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+  else h = (c.r - c.g) / d + 4.0;
+  float deg = mod(h * 60.0 + 360.0, 360.0);
+  float dist = abs(mod(deg - targetDeg + 540.0, 360.0) - 180.0);
+  float w = smoothstep(55.0, 12.0, dist);
+  return w * smoothstep(0.02, 0.20, d);
+}
+
 void main() {
   v_uv = a_pos * 0.5 + 0.5;
   // Flip Y for HTMLVideoElement / Canvas texture coordinates
@@ -49,6 +63,12 @@ uniform float u_shake;            // 0..1
 uniform float u_saturation;       // 0.5..2.0
 uniform float u_contrast;         // 0.7..1.8
 uniform float u_bloom;            // 0..1
+uniform float u_hueRed;           // -0.5..0.5
+uniform float u_hueYellow;        // -0.5..0.5
+uniform float u_hueGreen;         // -0.5..0.5
+uniform float u_hueBlue;          // -0.5..0.5
+uniform float u_huePurple;        // -0.5..0.5
+uniform float u_deband;           // 0..1
 
 // Before / After compare & Social Aspect Crop & Smooth Crossfade
 uniform float u_compare;          // 0 or 1
@@ -120,6 +140,20 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outCenter)
   float cleanY = mix(cYCC.x, sumY / wSumY, min(0.84, 0.45 + strength * 0.90));
   vec2 cleanC = mix(cYCC.yz, sumC / wSumC, min(0.98, 0.65 + strength * 0.95));
   return ycc2rgb(vec3(cleanY, cleanC));
+}
+
+float hueWeight(vec3 c, float targetDeg) {
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+  float d = mx - mn;
+  if (d < 0.02) return 0.0;
+  float h = 0.0;
+  if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+  else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+  else h = (c.r - c.g) / d + 4.0;
+  float deg = mod(h * 60.0 + 360.0, 360.0);
+  float dist = abs(mod(deg - targetDeg + 540.0, 360.0) - 180.0);
+  float w = smoothstep(55.0, 12.0, dist);
+  return w * smoothstep(0.02, 0.20, d);
 }
 
 void main() {
@@ -199,6 +233,30 @@ void main() {
   // Protect already-saturated skin/reds from oversaturating when boosting colors
   float satBoost = mix(u_saturation, 1.0 + (u_saturation - 1.0) * 0.45, smoothstep(0.18, 0.55, curSat));
   col = mix(vec3(l), col, satBoost);
+
+  // 6b. Per-Color Gradient Control (Red, Yellow, Green, Blue, Purple) with soft gamut protection
+  if (abs(u_hueRed) + abs(u_hueYellow) + abs(u_hueGreen) + abs(u_hueBlue) + abs(u_huePurple) > 0.005) {
+    float adj = u_hueRed * hueWeight(col, 0.0)
+              + u_hueYellow * hueWeight(col, 50.0)
+              + u_hueGreen * hueWeight(col, 140.0)
+              + u_hueBlue * hueWeight(col, 225.0)
+              + u_huePurple * hueWeight(col, 290.0);
+    float lCol = luma(col);
+    // Boost/tame saturation & brightness cleanly without clipping highlights
+    vec3 chroma = col - vec3(lCol);
+    float headroom = 1.0 - smoothstep(0.75, 1.0, max(col.r, max(col.g, col.b))) * 0.55;
+    col = clamp(vec3(lCol * (1.0 + adj * 0.16 * headroom)) + chroma * (1.0 + adj * 0.75 * headroom), 0.0, 1.0);
+  }
+
+  // 6c. Smooth Gradient Anti-Banding (removes 8-bit steps in red/blue/purple lighting)
+  if (u_deband > 0.01) {
+    vec3 dA = texture(u_videoTex, clamp(uv + vec2(u_texelSize.x * 2.5, u_texelSize.y * 1.5), 0.0, 1.0)).rgb;
+    vec3 dB = texture(u_videoTex, clamp(uv - vec2(u_texelSize.x * 2.5, u_texelSize.y * 1.5), 0.0, 1.0)).rgb;
+    float gradFlat = smoothstep(0.025, 0.003, max(length(col - dA), length(col - dB)));
+    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);
+    col = clamp(col + (n1 - n2) * (0.0035 * u_deband * (0.4 + 0.6 * gradFlat)), 0.0, 1.0);
+  }
 
   // 7. Neon Glow / Bloom
   if (u_bloom > 0.01) {
@@ -298,6 +356,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
+      'u_hueRed', 'u_hueYellow', 'u_hueGreen', 'u_hueBlue', 'u_huePurple', 'u_deband',
       'u_compare', 'u_splitX', 'u_cropScale'
     ];
     this.uniforms = {};
@@ -366,6 +425,12 @@ export class WebGLVideoProcessor {
     gl.uniform1f(this.uniforms.u_saturation, params.saturation);
     gl.uniform1f(this.uniforms.u_contrast, params.contrast);
     gl.uniform1f(this.uniforms.u_bloom, params.bloom);
+    gl.uniform1f(this.uniforms.u_hueRed, params.hueRed || 0);
+    gl.uniform1f(this.uniforms.u_hueYellow, params.hueYellow || 0);
+    gl.uniform1f(this.uniforms.u_hueGreen, params.hueGreen || 0);
+    gl.uniform1f(this.uniforms.u_hueBlue, params.hueBlue || 0);
+    gl.uniform1f(this.uniforms.u_huePurple, params.huePurple || 0);
+    gl.uniform1f(this.uniforms.u_deband, params.deband != null ? params.deband : 0.35);
 
     gl.uniform1f(this.uniforms.u_compare, params.compare ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.u_splitX, params.splitX);

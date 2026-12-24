@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.8.0" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.8.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.9.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -320,6 +320,38 @@
 
           <div class="panel-section">
             <div class="section-title">
+              <h3>🎨 Verloop-Kleuren &amp; HD-Strak</h3>
+              <span class="hint">Rood / Blauw / Paars</span>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label"><span>🔴 Rood</span><span class="val" id="valHueRed">0%</span></div>
+              <input type="range" id="hueRed" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>🟡 Geel / Oranje</span><span class="val" id="valHueYellow">0%</span></div>
+              <input type="range" id="hueYellow" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>🟢 Groen / Cyaan</span><span class="val" id="valHueGreen">0%</span></div>
+              <input type="range" id="hueGreen" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>🔵 Blauw</span><span class="val" id="valHueBlue">0%</span></div>
+              <input type="range" id="hueBlue" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>🟣 Paars / Magenta</span><span class="val" id="valHuePurple">0%</span></div>
+              <input type="range" id="huePurple" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>✨ Strak Kleurverloop (Anti-Banding)</span><span class="val" id="valDeband">35%</span></div>
+              <input type="range" id="deband" min="0" max="1" step="0.01" value="0.35" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">
               <h3>Auto-Flits Generator</h3>
             </div>
             <div class="control-group">
@@ -571,7 +603,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.8.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.9.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -805,7 +837,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.8.0"></script>
+  <script type="module" src="js/app.js?v=2.9.0"></script>
 </body>
 
 </html>

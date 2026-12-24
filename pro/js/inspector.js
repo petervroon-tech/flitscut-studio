@@ -297,6 +297,14 @@
         RANGES.forEach((r, i) => rows.push(s(r, 'color.exp.' + i, -100, 100, 1, 0)));
       }
       body.append(this.sect('Kleurenbord', rows));
+      body.append(this.sect('Verloop-kleuren & HD-strak', [
+        s('🔴 Rood', 'color.ch.0', -50, 50, 1, 0),
+        s('🟡 Geel / Oranje', 'color.ch.1', -50, 50, 1, 0),
+        s('🟢 Groen / Cyaan', 'color.ch.2', -50, 50, 1, 0),
+        s('🔵 Blauw', 'color.ch.3', -50, 50, 1, 0),
+        s('🟣 Paars / Magenta', 'color.ch.4', -50, 50, 1, 0),
+        s('✨ Strak verloop', 'color.deband', 0, 100, 1, 35)
+      ]));
       body.append(this.sect('Witbalans & Contrast', [s('Temperatuur', 'color.temp', -100, 100, 1, 0), s('Tint', 'color.tint', -100, 100, 1, 0), s('Contrast', 'color.contrast', -100, 100, 1, 0)]));
       const lk = el('select');
       lk.append(el('option', { value: '', text: 'Kies een look…' }));

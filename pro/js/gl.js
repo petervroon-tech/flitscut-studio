@@ -20,6 +20,14 @@ vec3 rgb2ycc(vec3 c){
 vec3 ycc2rgb(vec3 ycc){
   return clamp(vec3(ycc.x + 1.402*ycc.z, ycc.x - 0.344136*ycc.y - 0.714136*ycc.z, ycc.x + 1.772*ycc.y), 0.0, 1.0);
 }
+float hueWeight(vec3 c, float td){
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
+  if (d < 0.02) return 0.0;
+  float h = mx==c.r ? mod((c.g-c.b)/d, 6.0) : (mx==c.g ? (c.b-c.r)/d+2.0 : (c.r-c.g)/d+4.0);
+  float deg = mod(h*60.0 + 360.0, 360.0);
+  float dist = abs(mod(deg - td + 540.0, 360.0) - 180.0);
+  return smoothstep(55.0, 12.0, dist) * smoothstep(0.02, 0.20, d);
+}
 
 void main(){
   v_uv = a_pos*0.5+0.5;
@@ -48,6 +56,8 @@ uniform float u_aspect;
 uniform float u_time;
 uniform float u_temp, u_tint, u_contrast;
 uniform vec4 u_exp, u_sat, u_hue, u_amt;
+uniform vec4 u_ch1;
+uniform vec2 u_ch2;
 uniform float u_blur, u_sharpen, u_denoise, u_vignette, u_grain, u_bw, u_sepia, u_glow, u_pixel, u_rgb;
 uniform vec2 u_wipe;
 uniform float u_key;
@@ -67,6 +77,14 @@ vec3 rgb2ycc(vec3 c){
 }
 vec3 ycc2rgb(vec3 ycc){
   return clamp(vec3(ycc.x + 1.402*ycc.z, ycc.x - 0.344136*ycc.y - 0.714136*ycc.z, ycc.x + 1.772*ycc.y), 0.0, 1.0);
+}
+float hueWeight(vec3 c, float td){
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
+  if (d < 0.02) return 0.0;
+  float h = mx==c.r ? mod((c.g-c.b)/d, 6.0) : (mx==c.g ? (c.b-c.r)/d+2.0 : (c.r-c.g)/d+4.0);
+  float deg = mod(h*60.0 + 360.0, 360.0);
+  float dist = abs(mod(deg - td + 540.0, 360.0) - 180.0);
+  return smoothstep(55.0, 12.0, dist) * smoothstep(0.02, 0.20, d);
 }
 
 void main(){
@@ -159,6 +177,18 @@ void main(){
   col += (tint - vec3(luma(tint)))/100.0*0.9;
   float ct = 1.0 + u_contrast/100.0;
   col = (col-0.5)*ct+0.5;
+  if (abs(u_ch1.x)+abs(u_ch1.y)+abs(u_ch1.z)+abs(u_ch1.w)+abs(u_ch2.x) > 0.005) {
+    float adj = u_ch1.x*hueWeight(col,0.0) + u_ch1.y*hueWeight(col,50.0) + u_ch1.z*hueWeight(col,140.0) + u_ch1.w*hueWeight(col,225.0) + u_ch2.x*hueWeight(col,290.0);
+    float lc = luma(col), hr = 1.0 - smoothstep(0.75, 1.0, max(col.r, max(col.g, col.b)))*0.55;
+    col = clamp(vec3(lc*(1.0+adj*0.16*hr)) + (col-vec3(lc))*(1.0+adj*0.75*hr), 0.0, 1.0);
+  }
+  if (u_ch2.y > 0.01) {
+    vec3 dA = tap(uv + vec2(u_texel.x*2.5, u_texel.y*1.5)), dB = tap(uv - vec2(u_texel.x*2.5, u_texel.y*1.5));
+    float gf = smoothstep(0.025, 0.003, max(length(col-dA), length(col-dB)));
+    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453);
+    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135)))*24634.6345);
+    col = clamp(col + (n1-n2)*(0.0035*u_ch2.y*(0.4+0.6*gf)), 0.0, 1.0);
+  }
 
   if (u_bw > 0.001) col = mix(col, vec3(luma(col)), u_bw);
   if (u_sepia > 0.001) {
@@ -307,6 +337,9 @@ void main(){
       gl.uniform4f(u.u_sat, c.sat[0], c.sat[1], c.sat[2], c.sat[3]);
       gl.uniform4f(u.u_hue, c.hue[0], c.hue[1], c.hue[2], c.hue[3]);
       gl.uniform4f(u.u_amt, c.amt[0], c.amt[1], c.amt[2], c.amt[3]);
+      const ch = c.ch || [0, 0, 0, 0, 0];
+      gl.uniform4f(u.u_ch1, ch[0] / 100, ch[1] / 100, ch[2] / 100, ch[3] / 100);
+      gl.uniform2f(u.u_ch2, (ch[4] || 0) / 100, (c.deband != null ? c.deband : 35) / 100);
       const f = L.fx || {};
       gl.uniform1f(u.u_blur, f.blur || 0);
       gl.uniform1f(u.u_sharpen, f.sharpen || 0);

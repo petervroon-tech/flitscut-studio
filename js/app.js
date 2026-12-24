@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.8.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.8.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.8.0';
-import { MultiTrackManager } from './multitrack.js?v=2.8.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.8.0';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.8.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.0';
+import { MultiTrackManager } from './multitrack.js?v=2.9.0';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.0';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.0';
 
 const PRESETS = {
   flitsend: {
@@ -18,6 +18,12 @@ const PRESETS = {
     saturation: 1.0,
     contrast: 1.0,
     bloom: 0.0,
+    hueRed: 0.0,
+    hueYellow: 0.0,
+    hueGreen: 0.0,
+    hueBlue: 0.0,
+    huePurple: 0.0,
+    deband: 0.35,
     audioDenoiseEnabled: true,
     audioHighpass: 80,
     audioLowpass: 14000,
@@ -234,6 +240,12 @@ const PRESETS = {
     saturation: 1.0,
     contrast: 1.0,
     bloom: 0.0,
+    hueRed: 0.0,
+    hueYellow: 0.0,
+    hueGreen: 0.0,
+    hueBlue: 0.0,
+    huePurple: 0.0,
+    deband: 0.35,
     audioDenoiseEnabled: true,
     audioHighpass: 80,
     audioLowpass: 12000,
@@ -902,6 +914,12 @@ class FlitsCutApp {
       ['saturation', 'valSaturation', (v) => `${Math.round(v * 100)}%`],
       ['contrast', 'valContrast', (v) => `${Math.round(v * 100)}%`],
       ['bloom', 'valBloom', (v) => `${Math.round(v * 100)}%`],
+      ['hueRed', 'valHueRed', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['hueYellow', 'valHueYellow', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['hueGreen', 'valHueGreen', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['hueBlue', 'valHueBlue', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['huePurple', 'valHuePurple', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['deband', 'valDeband', (v) => `${Math.round(v * 100)}%`],
       ['bpmInput', 'valBpm', (v) => `${Math.round(v)} BPM`, 'bpm'],
       ['playbackSpeed', 'valSpeed', (v) => `${v.toFixed(2)}x`],
       ['trimIn', 'valTrimIn', (v) => `${(v * this.duration).toFixed(2)}s`],
@@ -1505,6 +1523,13 @@ class FlitsCutApp {
     setVal('saturation', this.state.saturation, 'valSaturation', `${Math.round(this.state.saturation * 100)}%`);
     setVal('contrast', this.state.contrast, 'valContrast', `${Math.round(this.state.contrast * 100)}%`);
     setVal('bloom', this.state.bloom, 'valBloom', `${Math.round(this.state.bloom * 100)}%`);
+    const fmtPct = (v) => `${v > 0 ? '+' : ''}${Math.round((v || 0) * 100)}%`;
+    setVal('hueRed', this.state.hueRed || 0, 'valHueRed', fmtPct(this.state.hueRed));
+    setVal('hueYellow', this.state.hueYellow || 0, 'valHueYellow', fmtPct(this.state.hueYellow));
+    setVal('hueGreen', this.state.hueGreen || 0, 'valHueGreen', fmtPct(this.state.hueGreen));
+    setVal('hueBlue', this.state.hueBlue || 0, 'valHueBlue', fmtPct(this.state.hueBlue));
+    setVal('huePurple', this.state.huePurple || 0, 'valHuePurple', fmtPct(this.state.huePurple));
+    setVal('deband', this.state.deband != null ? this.state.deband : 0.35, 'valDeband', `${Math.round((this.state.deband != null ? this.state.deband : 0.35) * 100)}%`);
 
     setVal('playbackSpeed', this.state.playbackSpeed, 'valSpeed', `${this.state.playbackSpeed.toFixed(2)}x`);
     setVal('trimIn', this.state.trimIn, 'valTrimIn', `${(this.state.trimIn * this.duration).toFixed(2)}s`);
