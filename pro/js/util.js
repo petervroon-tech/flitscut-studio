@@ -93,10 +93,32 @@
     setTimeout(() => URL.revokeObjectURL(url), 8000);
   };
 
-  const _mimeOf = (n) => n.endsWith('.png') ? 'image/png' : (n.endsWith('.jpg') || n.endsWith('.jpeg')) ? 'image/jpeg' : n.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+  const _mimeOf = (n) => n.endsWith('.png') ? 'image/png' : (n.endsWith('.jpg') || n.endsWith('.jpeg')) ? 'image/jpeg' : (n.endsWith('.tif') || n.endsWith('.tiff')) ? 'image/tiff' : n.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+
+  VC.canvasToTiffBlob = (srcCanvas) => {
+    const w = srcCanvas.width, h = srcCanvas.height;
+    const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    const g = tmp.getContext('2d');
+    g.drawImage(srcCanvas, 0, 0);
+    const rgba = g.getImageData(0, 0, w, h).data;
+    const nTags = 9, ifdOff = 8, bpsOff = ifdOff + 2 + nTags * 12 + 4, pixOff = bpsOff + 6;
+    const imgBytes = w * h * 3;
+    const buf = new ArrayBuffer(pixOff + imgBytes);
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    dv.setUint16(0, 0x4949, true); dv.setUint16(2, 42, true); dv.setUint32(4, ifdOff, true);
+    dv.setUint16(ifdOff, nTags, true);
+    let p = ifdOff + 2;
+    const tag = (id, tp, cnt, val) => { dv.setUint16(p, id, true); dv.setUint16(p + 2, tp, true); dv.setUint32(p + 4, cnt, true); dv.setUint32(p + 8, val, true); p += 12; };
+    tag(256, 4, 1, w); tag(257, 4, 1, h); tag(258, 3, 3, bpsOff); tag(259, 3, 1, 1);
+    tag(262, 3, 1, 2); tag(273, 4, 1, pixOff); tag(277, 3, 1, 3); tag(278, 4, 1, h); tag(279, 4, 1, imgBytes);
+    dv.setUint32(p, 0, true);
+    dv.setUint16(bpsOff, 8, true); dv.setUint16(bpsOff + 2, 8, true); dv.setUint16(bpsOff + 4, 8, true);
+    for (let s = 0, d = pixOff; s < rgba.length; s += 4, d += 3) { u8[d] = rgba[s]; u8[d + 1] = rgba[s + 1]; u8[d + 2] = rgba[s + 2]; }
+    return new Blob([buf], { type: 'image/tiff' });
+  };
 
   VC.saveWithPicker = async (blob, name) => {
-    const ext = name.endsWith('.png') ? '.png' : (name.endsWith('.jpg') || name.endsWith('.jpeg')) ? '.jpg' : name.endsWith('.webm') ? '.webm' : '.mp4';
+    const ext = name.endsWith('.png') ? '.png' : (name.endsWith('.jpg') || name.endsWith('.jpeg')) ? '.jpg' : (name.endsWith('.tif') || name.endsWith('.tiff')) ? '.tif' : name.endsWith('.webm') ? '.webm' : '.mp4';
     const mime = _mimeOf(name);
     const handle = await window.showSaveFilePicker({
       suggestedName: name,

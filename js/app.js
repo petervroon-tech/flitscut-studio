@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.0';
-import { MultiTrackManager } from './multitrack.js?v=2.9.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.0';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.1';
+import { MultiTrackManager } from './multitrack.js?v=2.9.1';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.1';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.1';
 
 const PRESETS = {
   flitsend: {
@@ -2460,6 +2460,7 @@ class FlitsCutApp {
 
     const cleanMime = filename.endsWith('.png') ? 'image/png'
       : (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) ? 'image/jpeg'
+      : (filename.endsWith('.tif') || filename.endsWith('.tiff')) ? 'image/tiff'
       : filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
     const canPick = typeof window.showSaveFilePicker === 'function';
     const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
@@ -2477,7 +2478,7 @@ class FlitsCutApp {
 
     btnPick.onclick = async () => {
       try {
-        const ext = filename.endsWith('.png') ? '.png' : (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) ? '.jpg' : filename.endsWith('.webm') ? '.webm' : '.mp4';
+        const ext = filename.endsWith('.png') ? '.png' : (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) ? '.jpg' : (filename.endsWith('.tif') || filename.endsWith('.tiff')) ? '.tif' : filename.endsWith('.webm') ? '.webm' : '.mp4';
         const desc = cleanMime.startsWith('image/') ? 'Afbeelding' : 'Videobestand';
         const handle = await window.showSaveFilePicker({
           suggestedName: filename,
@@ -2571,8 +2572,8 @@ class FlitsCutApp {
     const onConfirm = () => {
       const [pw, ph] = getSize();
       const mime = fmtSel.value || 'image/png';
-      const raw = (nameIn.value || '@Vroonphoto-foto').trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
-      const ext = mime === 'image/jpeg' ? 'jpg' : 'png';
+      const raw = (nameIn.value || '@Vroonphoto-foto').trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g|tiff?)$/i, '');
+      const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/tiff' ? 'tif' : 'png';
       cleanup();
       this._captureHighResPhoto(`${raw}.${ext}`, pw, ph, mime);
     };
@@ -2598,19 +2599,55 @@ class FlitsCutApp {
       const t = this._isMultiTrackActive() ? this.timelineTime : (this.video.currentTime || 0);
       const overlay = this._renderSocialOverlay(t);
       this.glProcessor.render(srcEl, this.state, t, 0, 0, overlay);
-      this.canvas.toBlob((blob) => {
+      const finish = (blob) => {
         this.state.compare = prevCompare;
         this.glProcessor.resize(prevW, prevH);
         this.glProcessor.resetTemporal();
         this.needsRender = true;
         if (blob) this._openSaveDialog(blob, filename);
-      }, mime, 0.95);
+      };
+      if (mime === 'image/tiff') {
+        finish(this._canvasToTiffBlob(this.canvas));
+      } else {
+        this.canvas.toBlob(finish, mime, 1.0);
+      }
     } catch (err) {
       this.state.compare = prevCompare;
       this.glProcessor.resize(prevW, prevH);
       this.needsRender = true;
       alert('Foto maken mislukt: ' + err.message);
     }
+  }
+
+  _canvasToTiffBlob(srcCanvas) {
+    const w = srcCanvas.width, h = srcCanvas.height;
+    const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    const g = tmp.getContext('2d');
+    g.drawImage(srcCanvas, 0, 0);
+    const rgba = g.getImageData(0, 0, w, h).data;
+    const nTags = 9, ifdOff = 8, bpsOff = ifdOff + 2 + nTags * 12 + 4, pixOff = bpsOff + 6;
+    const imgBytes = w * h * 3;
+    const buf = new ArrayBuffer(pixOff + imgBytes);
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    dv.setUint16(0, 0x4949, true); dv.setUint16(2, 42, true); dv.setUint32(4, ifdOff, true);
+    dv.setUint16(ifdOff, nTags, true);
+    let p = ifdOff + 2;
+    const tag = (id, tp, cnt, val) => { dv.setUint16(p, id, true); dv.setUint16(p + 2, tp, true); dv.setUint32(p + 4, cnt, true); dv.setUint32(p + 8, val, true); p += 12; };
+    tag(256, 4, 1, w);
+    tag(257, 4, 1, h);
+    tag(258, 3, 3, bpsOff);
+    tag(259, 3, 1, 1);
+    tag(262, 3, 1, 2);
+    tag(273, 4, 1, pixOff);
+    tag(277, 3, 1, 3);
+    tag(278, 4, 1, h);
+    tag(279, 4, 1, imgBytes);
+    dv.setUint32(p, 0, true);
+    dv.setUint16(bpsOff, 8, true); dv.setUint16(bpsOff + 2, 8, true); dv.setUint16(bpsOff + 4, 8, true);
+    for (let s = 0, d = pixOff; s < rgba.length; s += 4, d += 3) {
+      u8[d] = rgba[s]; u8[d + 1] = rgba[s + 1]; u8[d + 2] = rgba[s + 2];
+    }
+    return new Blob([buf], { type: 'image/tiff' });
   }
 }
 

@@ -473,7 +473,7 @@
       const ch = el('input', { type: 'number', value: 2160, min: 64, max: 8192, step: 2 });
       const customRow = el('div', { class: 'mrow', style: { display: 'none' } }, el('span', { text: 'Breedte × Hoogte' }), el('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, cw, el('span', { text: '×' }), ch));
       const fmtSel = el('select');
-      [['image/png', 'PNG (maximale scherpte)'], ['image/jpeg', 'JPEG (95% kwaliteit)']].forEach(([v, t]) => fmtSel.append(el('option', { value: v, text: t })));
+      [['image/png', 'PNG (maximale scherpte)'], ['image/jpeg', 'JPEG (100% kwaliteit)'], ['image/tiff', 'TIFF (ongecomprimeerd 24-bit RGB)']].forEach(([v, t]) => fmtSel.append(el('option', { value: v, text: t })));
       const info = el('p', { class: 'hint' });
       const getSize = () => {
         if (resSel.value === 'custom') {
@@ -505,17 +505,19 @@
           action: () => {
             const [pw, ph] = getSize();
             const mime = fmtSel.value || 'image/png';
-            const ext = mime === 'image/jpeg' ? 'jpg' : 'png';
-            const safe = (name.value || `@Vroonphoto-foto-${tc}`).replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
+            const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/tiff' ? 'tif' : 'png';
+            const safe = (name.value || `@Vroonphoto-foto-${tc}`).replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g|tiff?)$/i, '');
             const prevW = e.canvas.width, prevH = e.canvas.height;
             e.gl.resize(pw, ph);
             e._render(e.viewTime != null ? e.viewTime : e.time);
-            e.canvas.toBlob((b) => {
+            const fin = (b) => {
               e.gl.resize(prevW, prevH);
               e.dirty = true;
               if (!b) { VC.toast('Kon het beeld niet opslaan.'); return; }
               this._openSaveModal(b, `${safe}.${ext}`);
-            }, mime, 0.95);
+            };
+            if (mime === 'image/tiff') fin(VC.canvasToTiffBlob(e.canvas));
+            else e.canvas.toBlob(fin, mime, 1.0);
           }
         }]
       });

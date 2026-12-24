@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.9.0" />
+  <link rel="stylesheet" href="styles.css?v=2.9.1" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.9.0</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.9.1</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -603,7 +603,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.9.0 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.9.1 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -822,7 +822,8 @@
         <select id="photoFormatSelect"
           style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text); font-size:14px; outline:none;">
           <option value="image/png">PNG (maximale scherpte, verliesvrij)</option>
-          <option value="image/jpeg">JPEG (95% kwaliteit, compacter)</option>
+          <option value="image/jpeg">JPEG (100% kwaliteit)</option>
+          <option value="image/tiff">TIFF (ongecomprimeerd 24-bit RGB)</option>
         </select>
         <div id="photoResInfo" class="help-text" style="margin:0;"></div>
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
@@ -837,7 +838,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.9.0"></script>
+  <script type="module" src="js/app.js?v=2.9.1"></script>
 </body>
 
 </html>

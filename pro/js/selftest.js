@@ -390,6 +390,12 @@
       ok(/Foto maken van stilstaand beeld/.test(phTxt), 'foto-modal opent met resolutiekeuze');
       const phCancel = Array.from(document.querySelectorAll('.modal button')).find((b) => b.textContent === 'Annuleer');
       if (phCancel) phCancel.click();
+      // TIFF encoder check
+      const tcv = document.createElement('canvas'); tcv.width = 10; tcv.height = 10;
+      const tg = tcv.getContext('2d'); tg.fillStyle = '#e02030'; tg.fillRect(0, 0, 10, 10);
+      const tblob = VC.canvasToTiffBlob(tcv);
+      const tbuf = new DataView(await tblob.arrayBuffer());
+      ok(tblob.type === 'image/tiff' && tblob.size === 128 + 300 && tbuf.getUint16(0, true) === 0x4949 && tbuf.getUint16(2, true) === 42, 'TIFF encoder levert geldig 24-bit RGB TIFF');
       log(fails ? 'FAILED ' + fails : 'ALL PASSED');
     } else if (mode === 'video') {
       log('maak video A/B (real-time)…');
