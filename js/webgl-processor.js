@@ -83,41 +83,42 @@ vec3 sampleBilateral(sampler2D tex, vec2 uv, float strength, out vec3 outCenter)
 
   vec3 cYCC = rgb2ycc(center);
   // Shadow-adaptive noise profile: dark areas have more sensor noise, highlights stay crisp
-  float shadowBoost = mix(1.45, 0.80, smoothstep(0.05, 0.65, cYCC.x));
-  float sigmaS = 1.05 + strength * 1.15;
-  float sigmaY = (0.024 + strength * 0.055) * shadowBoost; // Edge-preserving luma denoise
-  float sigmaC = (0.055 + strength * 0.110) * shadowBoost; // Strong chroma denoise (kills color blotches)
-  float inv2S = 1.0 / (2.0 * sigmaS * sigmaS);
+  float shadowBoost = mix(1.50, 0.85, smoothstep(0.05, 0.65, cYCC.x));
+  float sigmaY = (0.032 + strength * 0.080) * shadowBoost;
+  float sigmaC = (0.075 + strength * 0.140) * shadowBoost;
   float inv2Y = 1.0 / (2.0 * sigmaY * sigmaY);
   float inv2C = 1.0 / (2.0 * sigmaC * sigmaC);
 
-  float sumY = 0.0, wSumY = 0.0;
-  vec2 sumC = vec2(0.0);
-  float wSumC = 0.0;
-  float stepScale = 0.90 + strength * 0.35;
+  float sumY = cYCC.x, wSumY = 1.0;
+  vec2 sumC = cYCC.yz;
+  float wSumC = 1.0;
+  float step1 = 1.0 + strength * 0.45;
+  float step2 = step1 * 2.1;
 
-  for (int x = -2; x <= 2; x++) {
-    for (int y = -2; y <= 2; y++) {
-      vec2 offset = vec2(float(x), float(y)) * u_texelSize * stepScale;
-      vec3 sYCC = rgb2ycc(texture(tex, clamp(uv + offset, 0.0, 1.0)).rgb);
-      float dist2 = float(x * x + y * y);
+  // Fast 12+1 diamond taps (2x faster on iPad GPU for smooth 30fps, covers both fine & coarse noise)
+  vec2 offs[12] = vec2[12](
+    vec2(step1, 0.0), vec2(-step1, 0.0), vec2(0.0, step1), vec2(0.0, -step1),
+    vec2(step1, step1), vec2(-step1, step1), vec2(step1, -step1), vec2(-step1, -step1),
+    vec2(step2, 0.0), vec2(-step2, 0.0), vec2(0.0, step2), vec2(0.0, -step2)
+  );
+  float spW[12] = float[12](0.85, 0.85, 0.85, 0.85, 0.65, 0.65, 0.65, 0.65, 0.45, 0.45, 0.45, 0.45);
 
-      float dY = sYCC.x - cYCC.x;
-      vec2 dC = sYCC.yz - cYCC.yz;
-      float cDist2 = dot(dC, dC);
+  for (int i = 0; i < 12; i++) {
+    vec3 sYCC = rgb2ycc(texture(tex, clamp(uv + offs[i] * u_texelSize, 0.0, 1.0)).rgb);
+    float dY = sYCC.x - cYCC.x;
+    vec2 dC = sYCC.yz - cYCC.yz;
+    float cDist2 = dot(dC, dC);
 
-      float wy = exp(-dist2 * inv2S - (dY * dY) * inv2Y - cDist2 * (inv2C * 0.35));
-      sumY += sYCC.x * wy;
-      wSumY += wy;
+    float wy = spW[i] * exp(-(dY * dY) * inv2Y - cDist2 * (inv2C * 0.35));
+    sumY += sYCC.x * wy;
+    wSumY += wy;
 
-      // Stronger chroma smoothing kills blotches in 1 lookup per tap (fast for iPad 30fps)
-      float wc = exp(-dist2 * (inv2S * 0.45) - (dY * dY) * (inv2Y * 0.08) - cDist2 * inv2C);
-      sumC += sYCC.yz * wc;
-      wSumC += wc;
-    }
+    float wc = spW[i] * exp(-(dY * dY) * (inv2Y * 0.08) - cDist2 * inv2C);
+    sumC += sYCC.yz * wc;
+    wSumC += wc;
   }
-  float cleanY = mix(cYCC.x, sumY / max(wSumY, 0.0001), min(0.76, 0.38 + strength * 0.90));
-  vec2 cleanC = mix(cYCC.yz, sumC / max(wSumC, 0.0001), min(0.95, 0.55 + strength * 1.05));
+  float cleanY = mix(cYCC.x, sumY / wSumY, min(0.84, 0.45 + strength * 0.90));
+  vec2 cleanC = mix(cYCC.yz, sumC / wSumC, min(0.98, 0.65 + strength * 0.95));
   return ycc2rgb(vec3(cleanY, cleanC));
 }
 

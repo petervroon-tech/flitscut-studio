@@ -111,24 +111,29 @@ void main(){
   }
   if (u_denoise > 0.001) {
     vec3 cYCC = rgb2ycc(col);
-    float sb = mix(1.45, 0.80, smoothstep(0.05, 0.65, cYCC.x));
-    float sS = 1.05 + u_denoise*1.15;
-    float sY = (0.024 + u_denoise*0.055)*sb;
-    float sC = (0.055 + u_denoise*0.110)*sb;
-    float i2S = 1.0/(2.0*sS*sS), i2Y = 1.0/(2.0*sY*sY), i2C = 1.0/(2.0*sC*sC);
-    float sumY = 0.0, wY = 0.0; vec2 sumC = vec2(0.0); float wC = 0.0;
-    float stepS = 0.90 + u_denoise*0.35;
-    for (int x=-2;x<=2;x++) for (int y=-2;y<=2;y++){
-      vec3 sYCC = rgb2ycc(tap(uv + vec2(float(x),float(y))*u_texel*stepS));
-      float d2 = float(x*x+y*y), dY = sYCC.x - cYCC.x; vec2 dC = sYCC.yz - cYCC.yz;
+    float sb = mix(1.50, 0.85, smoothstep(0.05, 0.65, cYCC.x));
+    float sY = (0.032 + u_denoise*0.080)*sb;
+    float sC = (0.075 + u_denoise*0.140)*sb;
+    float i2Y = 1.0/(2.0*sY*sY), i2C = 1.0/(2.0*sC*sC);
+    float sumY = cYCC.x, wY = 1.0; vec2 sumC = cYCC.yz; float wC = 1.0;
+    float st1 = 1.0 + u_denoise*0.45, st2 = st1*2.1;
+    vec2 offs[12] = vec2[12](
+      vec2(st1,0.0), vec2(-st1,0.0), vec2(0.0,st1), vec2(0.0,-st1),
+      vec2(st1,st1), vec2(-st1,st1), vec2(st1,-st1), vec2(-st1,-st1),
+      vec2(st2,0.0), vec2(-st2,0.0), vec2(0.0,st2), vec2(0.0,-st2)
+    );
+    float spW[12] = float[12](0.85,0.85,0.85,0.85, 0.65,0.65,0.65,0.65, 0.45,0.45,0.45,0.45);
+    for (int i=0;i<12;i++){
+      vec3 sYCC = rgb2ycc(tap(uv + offs[i]*u_texel));
+      float dY = sYCC.x - cYCC.x; vec2 dC = sYCC.yz - cYCC.yz;
       float c2 = dot(dC,dC);
-      float wy = exp(-d2*i2S - dY*dY*i2Y - c2*(i2C*0.35));
+      float wy = spW[i]*exp(-dY*dY*i2Y - c2*(i2C*0.35));
       sumY += sYCC.x*wy; wY += wy;
-      float wc = exp(-d2*(i2S*0.45) - dY*dY*(i2Y*0.08) - c2*i2C);
+      float wc = spW[i]*exp(-dY*dY*(i2Y*0.08) - c2*i2C);
       sumC += sYCC.yz*wc; wC += wc;
     }
-    float cleanY = mix(cYCC.x, sumY/max(wY,0.0001), min(0.76, 0.38 + u_denoise*0.90));
-    vec2 cleanC = mix(cYCC.yz, sumC/max(wC,0.0001), min(0.95, 0.55 + u_denoise*1.05));
+    float cleanY = mix(cYCC.x, sumY/wY, min(0.84, 0.45 + u_denoise*0.90));
+    vec2 cleanC = mix(cYCC.yz, sumC/wC, min(0.98, 0.65 + u_denoise*0.95));
     col = ycc2rgb(vec3(cleanY, cleanC));
   }
   if (u_sharpen > 0.01) {

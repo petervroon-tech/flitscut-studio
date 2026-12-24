@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.6.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.6.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.6.1';
-import { MultiTrackManager } from './multitrack.js?v=2.6.1';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.6.1';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.6.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.6.2';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.6.2';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.6.2';
+import { MultiTrackManager } from './multitrack.js?v=2.6.2';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.6.2';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.6.2';
 
 const PRESETS = {
   flitsend: {

@@ -3,7 +3,7 @@
  * Rendert elk frame exact op vaste 30fps tijdstempels (geen real-time opname),
  * zodat export op iPad/iPhone en desktop nooit stroperig wordt.
  */
-import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.6.1';
+import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.6.2';
 
 function seekTo(video, t, timeoutMs = 2500) {
   return new Promise((resolve) => {
@@ -109,8 +109,9 @@ export async function exportWithWebCodecs(opts) {
   const spd = state.playbackSpeed || 1;
   const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
   const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  // Op iPad/iPhone beschermt Safari streng op RAM: gebruik WebCodecs alleen tot 90s en max 1080p, daarboven streaming MediaRecorder
-  if (isIOS && (totalSec > 90 || w * h > 1920 * 1080)) return null;
+  // Op iPad/iPhone beschermt Safari streng op RAM: gebruik WebCodecs tot 180s bij 720p (of 90s bij 1080p)
+  const maxSec = (w * h <= 1280 * 720) ? 180 : 90;
+  if (isIOS && (totalSec > maxSec || w * h > 1920 * 1080)) return null;
 
   const vCfg = await pickVideoCodec(w, h, bitrate, fps);
   if (!vCfg) return null;

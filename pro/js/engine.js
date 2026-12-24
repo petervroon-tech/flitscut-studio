@@ -460,7 +460,8 @@
 
     async _exportWebCodecs(opts, ew, eh, dur, fps, bitrate) {
       if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || !window.Mp4Muxer) return null;
-      if (VC.isIOS && (dur > 90 || ew * eh > 1920 * 1080)) return null;
+      const maxSec = (ew * eh <= 1280 * 720) ? 180 : 90;
+      if (VC.isIOS && (dur > maxSec || ew * eh > 1920 * 1080)) return null;
       const vCfg = await this._pickCodec(ew, eh, bitrate, fps);
       if (!vCfg) return null;
       const au = await this._renderAudioOffline(dur);
