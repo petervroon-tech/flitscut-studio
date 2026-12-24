@@ -3,7 +3,7 @@
  * Rendert elk frame exact op vaste 30fps tijdstempels (geen real-time opname),
  * zodat export op iPad/iPhone en desktop nooit stroperig wordt.
  */
-import { Muxer, ArrayBufferTarget } from './mp4-muxer.js?v=2.6.0';
+import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.6.1';
 
 function seekTo(video, t, timeoutMs = 2500) {
   return new Promise((resolve) => {
@@ -40,7 +40,7 @@ async function pickVideoCodec(w, h, bitrate, fps) {
 async function renderFilteredAudio(srcUrl, segments, state, playbackSpeed) {
   const resp = await fetch(srcUrl);
   const buf = await resp.arrayBuffer();
-  if (buf.byteLength > 150 * 1024 * 1024) return null; // te groot voor offline audio-decode op mobiel
+  if (buf.byteLength > 50 * 1024 * 1024) return null; // voorkom RAM-crash op iPad/iPhone bij grote bestanden
   const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
   let decoded;
   try { decoded = await tmpCtx.decodeAudioData(buf); } finally { tmpCtx.close().catch(() => {}); }
@@ -106,6 +106,12 @@ export async function exportWithWebCodecs(opts) {
   } = opts;
 
   const w = canvas.width, h = canvas.height, fps = 30;
+  const spd = state.playbackSpeed || 1;
+  const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
+  const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // Op iPad/iPhone beschermt Safari streng op RAM: gebruik WebCodecs alleen tot 90s en max 1080p, daarboven streaming MediaRecorder
+  if (isIOS && (totalSec > 90 || w * h > 1920 * 1080)) return null;
+
   const vCfg = await pickVideoCodec(w, h, bitrate, fps);
   if (!vCfg) return null;
 
@@ -128,12 +134,16 @@ export async function exportWithWebCodecs(opts) {
   const hasAudioTrack = (video.mozHasAudio || video.webkitAudioDecodedByteCount > 0 || (video.audioTracks && video.audioTracks.length > 0));
   if (!audioBuf && hasAudioTrack) return null;
 
-  const target = new ArrayBufferTarget();
+  const chunks = [];
+  const target = new StreamTarget({
+    onData: (data, position) => { chunks.push({ data: new Uint8Array(data), position }); },
+    chunked: true
+  });
   const muxer = new Muxer({
     target,
     video: { codec: 'avc', width: w, height: h },
     audio: audioBuf ? { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 } : undefined,
-    fastStart: 'in-memory'
+    fastStart: false
   });
 
   let encErr = null;
@@ -155,8 +165,6 @@ export async function exportWithWebCodecs(opts) {
   video.pause();
   glProcessor.resetTemporal();
 
-  const spd = state.playbackSpeed || 1;
-  const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
   const totalFrames = Math.max(1, Math.round(totalSec * fps));
   const frameUs = Math.round(1_000_000 / fps);
 
@@ -231,8 +239,15 @@ export async function exportWithWebCodecs(opts) {
   muxer.finalize();
   if (onProgress) onProgress(100);
 
+  // Combineer chunks zonder dubbele in-memory kopie
+  let totalBytes = 0;
+  for (const c of chunks) totalBytes = Math.max(totalBytes, c.position + c.data.byteLength);
+  const outBuf = new Uint8Array(totalBytes);
+  for (const c of chunks) outBuf.set(c.data, c.position);
+  chunks.length = 0;
+
   return {
-    blob: new Blob([target.buffer], { type: 'video/mp4' }),
+    blob: new Blob([outBuf], { type: 'video/mp4' }),
     mime: 'video/mp4',
     cancelled: false
   };

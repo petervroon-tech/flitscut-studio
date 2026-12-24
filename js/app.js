@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.6.0';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.6.0';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.6.0';
-import { MultiTrackManager } from './multitrack.js?v=2.6.0';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.6.0';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.6.0';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.6.1';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.6.1';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.6.1';
+import { MultiTrackManager } from './multitrack.js?v=2.6.1';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.6.1';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.6.1';
 
 const PRESETS = {
   flitsend: {
@@ -2194,6 +2194,7 @@ class FlitsCutApp {
     if (resSel) {
       const saved = localStorage.getItem('flitscut_export_res');
       if (saved && Array.from(resSel.options).some((o) => o.value === saved)) resSel.value = saved;
+      else resSel.value = this.isIOS ? '720' : '1080';
     }
     const updateInfo = () => {
       if (!resSel || !resInfo) return;
@@ -2428,10 +2429,9 @@ class FlitsCutApp {
     if (btnOpen) btnOpen.href = blobUrl;
 
     const cleanMime = filename.endsWith('.webm') ? 'video/webm' : 'video/mp4';
-    const file = new File([blob], filename, { type: cleanMime });
     const canPick = typeof window.showSaveFilePicker === 'function';
     const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/i.test(navigator.userAgent));
-    const canShare = typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [file] }));
+    const canShare = typeof navigator.share === 'function' && (isApple || !navigator.canShare || navigator.canShare({ files: [new File([new Uint8Array(1)], filename, { type: cleanMime })] }));
 
     btnPick.style.display = canPick ? 'block' : 'none';
     btnShare.style.display = canShare ? 'block' : 'none';
@@ -2465,6 +2465,7 @@ class FlitsCutApp {
 
     btnShare.onclick = async () => {
       try {
+        const file = new File([blob], filename, { type: cleanMime });
         await navigator.share({ files: [file] });
         close();
       } catch (err) {

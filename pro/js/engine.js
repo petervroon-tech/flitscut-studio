@@ -423,7 +423,7 @@
         for (const c of aClips) {
           const a = P.assets[c.assetId];
           if (decodedMap.has(a.id)) continue;
-          if (a.size && a.size > 150 * 1024 * 1024) return { hasAudio: true, buf: null };
+          if (a.size && a.size > 50 * 1024 * 1024) return { hasAudio: true, buf: null };
           const ab = await (await fetch(a.url)).arrayBuffer();
           decodedMap.set(a.id, await tmpCtx.decodeAudioData(ab));
         }
@@ -460,17 +460,22 @@
 
     async _exportWebCodecs(opts, ew, eh, dur, fps, bitrate) {
       if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || !window.Mp4Muxer) return null;
+      if (VC.isIOS && (dur > 90 || ew * eh > 1920 * 1080)) return null;
       const vCfg = await this._pickCodec(ew, eh, bitrate, fps);
       if (!vCfg) return null;
       const au = await this._renderAudioOffline(dur);
       if (au.hasAudio && !au.buf) return null; // val terug op MediaRecorder zodat geluid behouden blijft
 
-      const target = new window.Mp4Muxer.ArrayBufferTarget();
+      const chunks = [];
+      const target = new window.Mp4Muxer.StreamTarget({
+        onData: (data, position) => { chunks.push({ data: new Uint8Array(data), position }); },
+        chunked: true
+      });
       const muxer = new window.Mp4Muxer.Muxer({
         target,
         video: { codec: 'avc', width: ew, height: eh },
         audio: au.buf ? { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 } : undefined,
-        fastStart: 'in-memory'
+        fastStart: false
       });
 
       let encErr = null;
@@ -538,7 +543,12 @@
       }
       await vEnc.flush(); vEnc.close();
       muxer.finalize();
-      return { blob: new Blob([target.buffer], { type: 'video/mp4' }), mime: 'video/mp4', cancelled: false };
+      let totalBytes = 0;
+      for (const c of chunks) totalBytes = Math.max(totalBytes, c.position + c.data.byteLength);
+      const outBuf = new Uint8Array(totalBytes);
+      for (const c of chunks) outBuf.set(c.data, c.position);
+      chunks.length = 0;
+      return { blob: new Blob([outBuf], { type: 'video/mp4' }), mime: 'video/mp4', cancelled: false };
     }
 
     async exportMain(opts) {
@@ -554,7 +564,7 @@
       const ew = opts.width || prevW, eh = opts.height || prevH;
       if (ew !== prevW || eh !== prevH) this.gl.resize(ew, eh);
       try {
-        const bitrate = Math.round(Math.min(40e6, Math.max(4e6, ew * eh * P.fps * 0.09)));
+        const bitrate = Math.round(Math.min(22e6, Math.max(3.5e6, ew * eh * P.fps * 0.055)));
         try {
           const wc = await this._exportWebCodecs(opts, ew, eh, dur, P.fps || 30, bitrate);
           if (wc) return wc;

@@ -632,7 +632,7 @@
         ['1440', '1440p (2K QHD)'],
         ['2160', '4K UHD (2160p)']
       ].forEach(([v, t]) => resSel.append(el('option', { value: v, text: t })));
-      try { const sv = localStorage.getItem('vc_export_res'); if (sv && Array.from(resSel.options).some((o) => o.value === sv)) resSel.value = sv; } catch (e) {}
+      try { const sv = localStorage.getItem('vc_export_res'); if (sv && Array.from(resSel.options).some((o) => o.value === sv)) resSel.value = sv; else if (VC.isIOS) resSel.value = '720'; } catch (e) {}
       const fmtSpan = el('span');
       const updFmt = () => {
         const [w, h] = this._calcExportSize(resSel.value);

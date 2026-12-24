@@ -222,6 +222,7 @@ export function recommend(a, waveform) {
 
 /** Export-bitrate (bits/s) op basis van uitvoer-resolutie en beweging. */
 export function exportBitrate(w, h, motionFactor = 0.3) {
-  const bps = w * h * 30 * 0.16 * (1 + 0.25 * motionFactor);
-  return Math.round(clamp(bps, 5_000_000, 38_000_000));
+  // Gebalanceerde bitrate (~5 Mbps voor 720p, ~7.5 Mbps voor 1080p, ~18-22 Mbps voor 4K) zodat iPad-opslag & RAM niet vollopen
+  const bps = w * h * 30 * 0.08 * (1 + 0.20 * motionFactor);
+  return Math.round(clamp(bps, 3_500_000, 22_000_000));
 }
