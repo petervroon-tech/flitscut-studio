@@ -3,7 +3,8 @@
  * Rendert elk frame exact op vaste 30fps tijdstempels (geen real-time opname),
  * zodat export op iPad/iPhone en desktop nooit stroperig wordt.
  */
-import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.6.2';
+import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.7.0';
+import { openDiskExportStream } from './opfs-writer.js?v=2.7.0';
 
 function seekTo(video, t, timeoutMs = 2500) {
   return new Promise((resolve) => {
@@ -109,12 +110,13 @@ export async function exportWithWebCodecs(opts) {
   const spd = state.playbackSpeed || 1;
   const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
   const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  // Op iPad/iPhone beschermt Safari streng op RAM: gebruik WebCodecs tot 180s bij 720p (of 90s bij 1080p)
+  const disk = await openDiskExportStream('./js/opfs-worker.js?v=2.7.0', 'export.mp4');
+  // Zonder OPFS-schijfopslag (bijv. file://) blijft Safari streng op RAM: beperk dan lengte/resolutie
   const maxSec = (w * h <= 1280 * 720) ? 180 : 90;
-  if (isIOS && (totalSec > maxSec || w * h > 1920 * 1080)) return null;
+  if (!disk && isIOS && (totalSec > maxSec || w * h > 1920 * 1080)) return null;
 
   const vCfg = await pickVideoCodec(w, h, bitrate, fps);
-  if (!vCfg) return null;
+  if (!vCfg) { if (disk) await disk.cleanup(); return null; }
 
   let audioBuf = null;
   let aCfg = null;
@@ -131,13 +133,16 @@ export async function exportWithWebCodecs(opts) {
       audioBuf = null;
     }
   }
-  // Als video audio heeft maar offline audio niet lukte (bijv. >150MB), gebruik MediaRecorder fallback zodat geluid behouden blijft
+  // Als video audio heeft maar offline audio niet lukte (bijv. >50MB), gebruik MediaRecorder fallback zodat geluid behouden blijft
   const hasAudioTrack = (video.mozHasAudio || video.webkitAudioDecodedByteCount > 0 || (video.audioTracks && video.audioTracks.length > 0));
-  if (!audioBuf && hasAudioTrack) return null;
+  if (!audioBuf && hasAudioTrack) { if (disk) await disk.cleanup(); return null; }
 
   const chunks = [];
   const target = new StreamTarget({
-    onData: (data, position) => { chunks.push({ data: new Uint8Array(data), position }); },
+    onData: (data, position) => {
+      if (disk) disk.write(data, position);
+      else chunks.push({ data: new Uint8Array(data), position });
+    },
     chunked: true
   });
   const muxer = new Muxer({
@@ -205,9 +210,13 @@ export async function exportWithWebCodecs(opts) {
   if (isCancelled()) {
     try { vEnc.close(); } catch (e) {}
     try { aEnc && aEnc.close(); } catch (e) {}
+    if (disk) await disk.cleanup();
     return { cancelled: true };
   }
-  if (encErr) throw encErr;
+  if (encErr) {
+    if (disk) await disk.cleanup();
+    throw encErr;
+  }
 
   if (aEnc && audioBuf) {
     if (onStatus) onStatus('Audio toevoegen aan MP4...');
@@ -239,6 +248,11 @@ export async function exportWithWebCodecs(opts) {
   vEnc.close();
   muxer.finalize();
   if (onProgress) onProgress(100);
+
+  if (disk) {
+    const fileBlob = await disk.finalizeFile('export.mp4');
+    return { blob: fileBlob, mime: 'video/mp4', cancelled: false, cleanup: () => disk.cleanup() };
+  }
 
   // Combineer chunks zonder dubbele in-memory kopie
   let totalBytes = 0;

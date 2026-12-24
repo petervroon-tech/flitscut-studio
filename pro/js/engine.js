@@ -461,15 +461,19 @@
     async _exportWebCodecs(opts, ew, eh, dur, fps, bitrate) {
       if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || !window.Mp4Muxer) return null;
       const maxSec = (ew * eh <= 1280 * 720) ? 180 : 90;
-      if (VC.isIOS && (dur > maxSec || ew * eh > 1920 * 1080)) return null;
+      const disk = VC.openDiskExportStream ? await VC.openDiskExportStream('js/opfs-worker.js?v=' + (window.VC_V || '1'), 'export.mp4') : null;
+      if (!disk && VC.isIOS && (dur > maxSec || ew * eh > 1920 * 1080)) return null;
       const vCfg = await this._pickCodec(ew, eh, bitrate, fps);
-      if (!vCfg) return null;
+      if (!vCfg) { if (disk) await disk.cleanup(); return null; }
       const au = await this._renderAudioOffline(dur);
-      if (au.hasAudio && !au.buf) return null; // val terug op MediaRecorder zodat geluid behouden blijft
+      if (au.hasAudio && !au.buf) { if (disk) await disk.cleanup(); return null; } // val terug op MediaRecorder zodat geluid behouden blijft
 
       const chunks = [];
       const target = new window.Mp4Muxer.StreamTarget({
-        onData: (data, position) => { chunks.push({ data: new Uint8Array(data), position }); },
+        onData: (data, position) => {
+          if (disk) disk.write(data, position);
+          else chunks.push({ data: new Uint8Array(data), position });
+        },
         chunked: true
       });
       const muxer = new window.Mp4Muxer.Muxer({
@@ -524,9 +528,10 @@
       if (cancelled) {
         try { vEnc.close(); } catch (e) {}
         try { aEnc && aEnc.close(); } catch (e) {}
+        if (disk) await disk.cleanup();
         return { cancelled: true, blob: new Blob(), mime: 'video/mp4' };
       }
-      if (encErr) throw encErr;
+      if (encErr) { if (disk) await disk.cleanup(); throw encErr; }
 
       if (aEnc && au.buf) {
         const ch0 = au.buf.getChannelData(0), ch1 = au.buf.numberOfChannels > 1 ? au.buf.getChannelData(1) : ch0;
@@ -544,6 +549,10 @@
       }
       await vEnc.flush(); vEnc.close();
       muxer.finalize();
+      if (disk) {
+        const fileBlob = await disk.finalizeFile('export.mp4');
+        return { blob: fileBlob, mime: 'video/mp4', cancelled: false, cleanup: () => disk.cleanup() };
+      }
       let totalBytes = 0;
       for (const c of chunks) totalBytes = Math.max(totalBytes, c.position + c.data.byteLength);
       const outBuf = new Uint8Array(totalBytes);
