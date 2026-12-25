@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.1';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.1';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.1';
-import { MultiTrackManager } from './multitrack.js?v=2.9.1';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.1';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.1';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.2';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.2';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.2';
+import { MultiTrackManager } from './multitrack.js?v=2.9.2';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.2';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.2';
 
 const PRESETS = {
   flitsend: {
@@ -2155,7 +2155,7 @@ class FlitsCutApp {
           }
         }
 
-        if (!this.video.paused || this.needsRender || (now - (this._lastPausedRender || 0) > 120)) {
+        if (!this.video.paused || this.needsRender) {
           this._lastPausedRender = now;
           const impulse = this._computeImpulse(t);
           const crossfade = this._computeCrossfade(t);

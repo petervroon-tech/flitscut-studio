@@ -185,8 +185,8 @@ void main(){
   if (u_ch2.y > 0.01) {
     vec3 dA = tap(uv + vec2(u_texel.x*2.5, u_texel.y*1.5)), dB = tap(uv - vec2(u_texel.x*2.5, u_texel.y*1.5));
     float gf = smoothstep(0.025, 0.003, max(length(col-dA), length(col-dB)));
-    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453);
-    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135)))*24634.6345);
+    float n1 = fract(dot(gl_FragCoord.xy, vec2(0.754877666, 0.56984029)));
+    float n2 = fract(dot(gl_FragCoord.xy.yx, vec2(0.618033988, 0.38196601)));
     col = clamp(col + (n1-n2)*(0.0035*u_ch2.y*(0.4+0.6*gf)), 0.0, 1.0);
   }
 

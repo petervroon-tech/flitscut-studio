@@ -253,8 +253,8 @@ void main() {
     vec3 dA = texture(u_videoTex, clamp(uv + vec2(u_texelSize.x * 2.5, u_texelSize.y * 1.5), 0.0, 1.0)).rgb;
     vec3 dB = texture(u_videoTex, clamp(uv - vec2(u_texelSize.x * 2.5, u_texelSize.y * 1.5), 0.0, 1.0)).rgb;
     float gradFlat = smoothstep(0.025, 0.003, max(length(col - dA), length(col - dB)));
-    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);
+    float n1 = fract(dot(gl_FragCoord.xy, vec2(0.754877666, 0.56984029)));
+    float n2 = fract(dot(gl_FragCoord.xy.yx, vec2(0.618033988, 0.38196601)));
     col = clamp(col + (n1 - n2) * (0.0035 * u_deband * (0.4 + 0.6 * gradFlat)), 0.0, 1.0);
   }
 

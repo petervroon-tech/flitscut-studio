@@ -3,8 +3,8 @@
  * Rendert elk frame exact op vaste 30fps tijdstempels (geen real-time opname),
  * zodat export op iPad/iPhone en desktop nooit stroperig wordt.
  */
-import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.9.1';
-import { openDiskExportStream } from './opfs-writer.js?v=2.9.1';
+import { Muxer, StreamTarget } from './mp4-muxer.js?v=2.9.2';
+import { openDiskExportStream } from './opfs-writer.js?v=2.9.2';
 
 function seekTo(video, t, timeoutMs = 2500) {
   return new Promise((resolve) => {
@@ -110,7 +110,7 @@ export async function exportWithWebCodecs(opts) {
   const spd = state.playbackSpeed || 1;
   const totalSec = Math.max(0.1, segments.reduce((a, s) => a + (s.end - s.start) / spd, 0));
   const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const disk = await openDiskExportStream('./js/opfs-worker.js?v=2.9.1', 'export.mp4');
+  const disk = await openDiskExportStream('./js/opfs-worker.js?v=2.9.2', 'export.mp4');
   // Zonder OPFS-schijfopslag (bijv. file://) blijft Safari streng op RAM: beperk dan lengte/resolutie
   const maxSec = (w * h <= 1280 * 720) ? 180 : 90;
   if (!disk && isIOS && (totalSec > maxSec || w * h > 1920 * 1080)) return null;
@@ -177,34 +177,98 @@ export async function exportWithWebCodecs(opts) {
   if (onStatus) onStatus('Vloeiend 30fps MP4 renderen (WebCodecs)...');
 
   let frameIdx = 0;
-  for (let si = 0; si < segments.length; si++) {
-    if (isCancelled() || encErr) break;
-    const seg = segments[si];
-    const segOutSec = (seg.end - seg.start) / spd;
-    const segFrames = Math.max(1, Math.round(segOutSec * fps));
-    glProcessor.resetTemporal();
+  let baseOutSec = 0;
+  const useRVFC = typeof video.requestVideoFrameCallback === 'function';
+  const prevMuted = video.muted;
+  const prevRate = video.playbackRate;
 
-    for (let f = 0; f < segFrames; f++) {
+  try {
+    for (let si = 0; si < segments.length; si++) {
       if (isCancelled() || encErr) break;
-      const tSrc = Math.min(seg.end - 0.01, seg.start + (f / fps) * spd);
-      await seekTo(video, tSrc);
+      const seg = segments[si];
+      const segOutSec = (seg.end - seg.start) / spd;
+      glProcessor.resetTemporal();
 
-      const impulse = computeImpulse(tSrc);
-      const crossfade = computeCrossfade(tSrc);
-      const overlay = renderOverlay(tSrc);
-      glProcessor.render(video, state, tSrc, impulse, crossfade, overlay);
+      if (useRVFC) {
+        await seekTo(video, seg.start);
+        video.muted = true;
+        // Speel sequentieel af (geen trage per-frame seeks op iPad!); uitvoer krijgt exacte mediaTime-stempels
+        video.playbackRate = isIOS ? 0.65 : 1.0;
+        let lastTs = -1;
+        let firstSegSec = null;
+        await new Promise((resSeg) => {
+          let done = false;
+          const finishSeg = () => {
+            if (done) return;
+            done = true;
+            video.pause();
+            resSeg();
+          };
+          const safety = setInterval(() => {
+            if (isCancelled() || encErr || video.ended || video.currentTime >= seg.end - 0.015) {
+              clearInterval(safety);
+              finishSeg();
+            }
+          }, 80);
+          const onFrame = (now, meta) => {
+            if (done) return;
+            const tSrc = meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime;
+            if (isCancelled() || encErr || tSrc >= seg.end - 0.015 || video.ended) {
+              clearInterval(safety);
+              finishSeg();
+              return;
+            }
+            if (tSrc >= seg.start - 0.02) {
+              if (firstSegSec === null) firstSegSec = tSrc;
+              const outSec = baseOutSec + Math.max(0, tSrc - firstSegSec) / spd;
+              const tsUs = Math.round(outSec * 1_000_000);
+              if (tsUs > lastTs) {
+                lastTs = tsUs;
+                const impulse = computeImpulse(tSrc);
+                const crossfade = computeCrossfade(tSrc);
+                const overlay = renderOverlay(tSrc);
+                glProcessor.render(video, state, tSrc, impulse, crossfade, overlay);
+                const vf = new VideoFrame(canvas, { timestamp: tsUs, duration: frameUs });
+                vEnc.encode(vf, { keyFrame: frameIdx % (fps * 2) === 0 });
+                vf.close();
+                frameIdx++;
+                if (onProgress) onProgress(Math.min(99, (outSec / totalSec) * 100));
+              }
+            }
+            video.requestVideoFrameCallback(onFrame);
+          };
+          video.requestVideoFrameCallback(onFrame);
+          video.play().catch(() => { clearInterval(safety); finishSeg(); });
+        });
+      } else {
+        const segFrames = Math.max(1, Math.round(segOutSec * fps));
+        for (let f = 0; f < segFrames; f++) {
+          if (isCancelled() || encErr) break;
+          const tSrc = Math.min(seg.end - 0.01, seg.start + (f / fps) * spd);
+          await seekTo(video, tSrc);
 
-      while (vEnc.encodeQueueSize > 6 && !isCancelled()) {
-        await new Promise((r) => setTimeout(r, 10));
+          const impulse = computeImpulse(tSrc);
+          const crossfade = computeCrossfade(tSrc);
+          const overlay = renderOverlay(tSrc);
+          glProcessor.render(video, state, tSrc, impulse, crossfade, overlay);
+
+          while (vEnc.encodeQueueSize > 6 && !isCancelled()) {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+
+          const vf = new VideoFrame(canvas, { timestamp: frameIdx * frameUs, duration: frameUs });
+          vEnc.encode(vf, { keyFrame: frameIdx % (fps * 2) === 0 });
+          vf.close();
+
+          frameIdx++;
+          if (onProgress) onProgress(Math.min(99, (frameIdx / totalFrames) * 100));
+        }
       }
-
-      const vf = new VideoFrame(canvas, { timestamp: frameIdx * frameUs, duration: frameUs });
-      vEnc.encode(vf, { keyFrame: frameIdx % (fps * 2) === 0 });
-      vf.close();
-
-      frameIdx++;
-      if (onProgress) onProgress(Math.min(99, (frameIdx / totalFrames) * 100));
+      baseOutSec += segOutSec;
     }
+  } finally {
+    video.muted = prevMuted;
+    video.playbackRate = prevRate;
   }
 
   if (isCancelled()) {
