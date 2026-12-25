@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0b0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>FlitsCut Studio — Flitsende Video Editor & Ruisonderdrukking</title>
-  <link rel="stylesheet" href="styles.css?v=2.9.2" />
+  <link rel="stylesheet" href="styles.css?v=2.10.0" />
 </head>
 
 <body>
@@ -23,7 +23,7 @@
       <div class="brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.9.2</span></h1>
+          <h1>FlitsCut Studio <span id="appVersion" class="version-badge">v2.10.0</span></h1>
           <span class="subtitle">Flitsende Beelden &amp; Ruisonderdrukking</span>
         </div>
       </div>
@@ -290,15 +290,39 @@
 
           <div class="panel-section">
             <div class="section-title">
-              <h3>Kleur Pop &amp; Gloed</h3>
+              <h3>✨ CapCut Beeldverbetering &amp; Kleurintensiteit</h3>
+            </div>
+            <div class="btn-grid" style="margin-bottom:10px;">
+              <button id="btnEnhanceHD" class="btn btn-primary btn-sm" type="button">✨ Verbeter HD</button>
+              <button id="btnEnhanceDark" class="btn btn-secondary btn-sm" type="button">🌙 Donker / Ruis</button>
             </div>
 
             <div class="control-group">
+              <div class="control-label"><span>Levendigheid (Vibrance)</span><span class="val" id="valVibrance">0%</span></div>
+              <input type="range" id="vibrance" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Belichting (Helderheid)</span><span class="val" id="valExposure">0%</span></div>
+              <input type="range" id="exposure" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Schaduwen (Donkere delen)</span><span class="val" id="valShadows">0%</span></div>
+              <input type="range" id="shadows" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Hooglichten (Felle lampen)</span><span class="val" id="valHighlights">0%</span></div>
+              <input type="range" id="highlights" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Kleurtemperatuur (Koel ↔ Warm)</span><span class="val" id="valTemp">0%</span></div>
+              <input type="range" id="temp" min="-0.5" max="0.5" step="0.01" value="0" />
+            </div>
+            <div class="control-group">
               <div class="control-label">
                 <span>Kleurverzadiging (Pop)</span>
-                <span class="val" id="valSaturation">115%</span>
+                <span class="val" id="valSaturation">100%</span>
               </div>
-              <input type="range" id="saturation" min="0.0" max="2.0" step="0.01" value="1.15" />
+              <input type="range" id="saturation" min="0.0" max="2.0" step="0.01" value="1.0" />
             </div>
 
             <div class="control-group">
@@ -603,7 +627,7 @@
       <div class="modal-header">
         <div>
           <h2>FlitsCut Studio — Handleiding</h2>
-          <span class="subtitle">Versie 2.9.2 • Lokale GPU &amp; Audio Editor</span>
+          <span class="subtitle">Versie 2.10.0 • Lokale GPU &amp; Audio Editor</span>
         </div>
         <button id="btnCloseHelp" class="btn-icon" title="Sluiten">✕</button>
       </div>
@@ -838,7 +862,7 @@
   <video id="sourceVideo" preload="auto" playsinline webkit-playsinline
     style="position:fixed; left:0; top:0; width:2px; height:2px; opacity:0.001; pointer-events:none; z-index:-1;"></video>
 
-  <script type="module" src="js/app.js?v=2.9.2"></script>
+  <script type="module" src="js/app.js?v=2.10.0"></script>
 </body>
 
 </html>

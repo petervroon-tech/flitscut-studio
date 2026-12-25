@@ -6,7 +6,7 @@
   const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
   VC.defaultColor = () => ({
-    temp: 0, tint: 0, contrast: 0,
+    temp: 0, tint: 0, contrast: 0, vibrance: 0,
     exp: [0, 0, 0, 0], sat: [0, 0, 0, 0], hue: [0, 0, 0, 0], amt: [0, 0, 0, 0],
     ch: [0, 0, 0, 0, 0], deband: 35
   });

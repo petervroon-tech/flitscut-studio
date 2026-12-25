@@ -452,6 +452,29 @@
       VC.toast(`Kleurbalans: belichting ${Math.round(exp)}, contrast ${Math.round(contrast)}, temperatuur ${Math.round(temp)}`);
     },
 
+    enhanceQuality(dark) {
+      const p = P();
+      const ids = this._fxTargets().filter((id) => { const k = p.clip(id).kind; return k === 'video' || k === 'image'; });
+      if (!ids.length) { VC.toast('Selecteer eerst een video- of fotoclip.'); return; }
+      const fx = dark ? [['denoise', 50], ['sharpen', 36]] : [['denoise', 32], ['sharpen', 32]];
+      VC.Inspector._self = true;
+      p.setProps(ids, (c) => {
+        c.color = Object.assign(VC.defaultColor(), c.color);
+        c.color.contrast = dark ? 8 : 6;
+        c.color.vibrance = dark ? 22 : 18;
+        c.color.exp[1] = dark ? 14 : 6;
+        c.color.exp[3] = dark ? -8 : -4;
+        c.color.deband = dark ? 45 : 35;
+        fx.forEach(([type, amt]) => {
+          const e = c.effects.find((x) => x.type === type);
+          if (e) { e.amount = amt; e.enabled = true; } else c.effects.push({ id: p.uid('f'), type, amount: amt, enabled: true });
+        });
+      });
+      VC.Inspector._self = false;
+      VC.Inspector.render();
+      VC.toast(dark ? '🌙 Donker / Ruis beeldverbetering toegepast' : '✨ HD-beeldverbetering toegepast');
+    },
+
     snapshotPhoto() {
       const e = E();
       e.pause();

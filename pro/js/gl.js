@@ -54,7 +54,7 @@ uniform vec4 u_crop;         // l,r,t,b
 uniform vec2 u_texel;
 uniform float u_aspect;
 uniform float u_time;
-uniform float u_temp, u_tint, u_contrast;
+uniform float u_temp, u_tint, u_contrast, u_vibrance;
 uniform vec4 u_exp, u_sat, u_hue, u_amt;
 uniform vec4 u_ch1;
 uniform vec2 u_ch2;
@@ -172,7 +172,9 @@ void main(){
   col *= exp2(e);
   float sat = 1.0 + (u_sat.x + wS*u_sat.y + wM*u_sat.z + wH*u_sat.w)/100.0;
   float l2 = luma(col);
-  col = mix(vec3(l2), col, max(sat,0.0));
+  float curS = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+  float vib = u_vibrance*(1.0 - smoothstep(0.15, 0.65, curS));
+  col = mix(vec3(l2), col, max(sat + vib, 0.0));
   vec3 tint = hueRGB(u_hue.x)*u_amt.x + hueRGB(u_hue.y)*u_amt.y*wS + hueRGB(u_hue.z)*u_amt.z*wM + hueRGB(u_hue.w)*u_amt.w*wH;
   col += (tint - vec3(luma(tint)))/100.0*0.9;
   float ct = 1.0 + u_contrast/100.0;
@@ -333,6 +335,7 @@ void main(){
       gl.uniform1f(u.u_temp, c.temp / 100);
       gl.uniform1f(u.u_tint, c.tint / 100);
       gl.uniform1f(u.u_contrast, c.contrast);
+      gl.uniform1f(u.u_vibrance, (c.vibrance || 0) / 100);
       gl.uniform4f(u.u_exp, c.exp[0], c.exp[1], c.exp[2], c.exp[3]);
       gl.uniform4f(u.u_sat, c.sat[0], c.sat[1], c.sat[2], c.sat[3]);
       gl.uniform4f(u.u_hue, c.hue[0], c.hue[1], c.hue[2], c.hue[3]);

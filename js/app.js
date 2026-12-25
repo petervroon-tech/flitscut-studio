@@ -1,9 +1,9 @@
-import { WebGLVideoProcessor } from './webgl-processor.js?v=2.9.2';
-import { AudioNoiseProcessor } from './audio-processor.js?v=2.9.2';
-import { generateDemoVideoBlob } from './demo-generator.js?v=2.9.2';
-import { MultiTrackManager } from './multitrack.js?v=2.9.2';
-import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.9.2';
-import { exportWithWebCodecs } from './webcodecs-export.js?v=2.9.2';
+import { WebGLVideoProcessor } from './webgl-processor.js?v=2.10.0';
+import { AudioNoiseProcessor } from './audio-processor.js?v=2.10.0';
+import { generateDemoVideoBlob } from './demo-generator.js?v=2.10.0';
+import { MultiTrackManager } from './multitrack.js?v=2.10.0';
+import { analyzeVideo, recommend, exportBitrate } from './autotune.js?v=2.10.0';
+import { exportWithWebCodecs } from './webcodecs-export.js?v=2.10.0';
 
 const PRESETS = {
   flitsend: {
@@ -18,6 +18,11 @@ const PRESETS = {
     saturation: 1.0,
     contrast: 1.0,
     bloom: 0.0,
+    exposure: 0.0,
+    shadows: 0.0,
+    highlights: 0.0,
+    temp: 0.0,
+    vibrance: 0.0,
     hueRed: 0.0,
     hueYellow: 0.0,
     hueGreen: 0.0,
@@ -240,6 +245,11 @@ const PRESETS = {
     saturation: 1.0,
     contrast: 1.0,
     bloom: 0.0,
+    exposure: 0.0,
+    shadows: 0.0,
+    highlights: 0.0,
+    temp: 0.0,
+    vibrance: 0.0,
     hueRed: 0.0,
     hueYellow: 0.0,
     hueGreen: 0.0,
@@ -914,6 +924,11 @@ class FlitsCutApp {
       ['saturation', 'valSaturation', (v) => `${Math.round(v * 100)}%`],
       ['contrast', 'valContrast', (v) => `${Math.round(v * 100)}%`],
       ['bloom', 'valBloom', (v) => `${Math.round(v * 100)}%`],
+      ['vibrance', 'valVibrance', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['exposure', 'valExposure', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['shadows', 'valShadows', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['highlights', 'valHighlights', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
+      ['temp', 'valTemp', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
       ['hueRed', 'valHueRed', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
       ['hueYellow', 'valHueYellow', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
       ['hueGreen', 'valHueGreen', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`],
@@ -1088,6 +1103,19 @@ class FlitsCutApp {
     if (this.el.btnSnapshotPhoto) {
       this.el.btnSnapshotPhoto.addEventListener('click', () => this.promptPhotoSnapshot());
     }
+    const applyEnhance = (dark) => {
+      Object.assign(this.state, dark ? {
+        spatialDenoise: 0.50, temporalDenoise: 0.16, sharpen: 0.36,
+        contrast: 1.08, vibrance: 0.22, shadows: 0.18, highlights: -0.10, deband: 0.45
+      } : {
+        spatialDenoise: 0.32, temporalDenoise: 0.10, sharpen: 0.32,
+        contrast: 1.06, vibrance: 0.18, shadows: 0.08, highlights: -0.06, deband: 0.35
+      });
+      this._syncUI();
+      this.needsRender = true;
+    };
+    document.getElementById('btnEnhanceHD')?.addEventListener('click', () => applyEnhance(false));
+    document.getElementById('btnEnhanceDark')?.addEventListener('click', () => applyEnhance(true));
 
     // Marker generators
     this.el.btnAutoBpm.addEventListener('click', () => {
@@ -1524,6 +1552,11 @@ class FlitsCutApp {
     setVal('contrast', this.state.contrast, 'valContrast', `${Math.round(this.state.contrast * 100)}%`);
     setVal('bloom', this.state.bloom, 'valBloom', `${Math.round(this.state.bloom * 100)}%`);
     const fmtPct = (v) => `${v > 0 ? '+' : ''}${Math.round((v || 0) * 100)}%`;
+    setVal('vibrance', this.state.vibrance || 0, 'valVibrance', fmtPct(this.state.vibrance));
+    setVal('exposure', this.state.exposure || 0, 'valExposure', fmtPct(this.state.exposure));
+    setVal('shadows', this.state.shadows || 0, 'valShadows', fmtPct(this.state.shadows));
+    setVal('highlights', this.state.highlights || 0, 'valHighlights', fmtPct(this.state.highlights));
+    setVal('temp', this.state.temp || 0, 'valTemp', fmtPct(this.state.temp));
     setVal('hueRed', this.state.hueRed || 0, 'valHueRed', fmtPct(this.state.hueRed));
     setVal('hueYellow', this.state.hueYellow || 0, 'valHueYellow', fmtPct(this.state.hueYellow));
     setVal('hueGreen', this.state.hueGreen || 0, 'valHueGreen', fmtPct(this.state.hueGreen));

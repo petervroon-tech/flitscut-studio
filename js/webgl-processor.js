@@ -63,6 +63,11 @@ uniform float u_shake;            // 0..1
 uniform float u_saturation;       // 0.5..2.0
 uniform float u_contrast;         // 0.7..1.8
 uniform float u_bloom;            // 0..1
+uniform float u_exposure;         // -0.5..0.5
+uniform float u_shadows;          // -0.5..0.5
+uniform float u_highlights;       // -0.5..0.5
+uniform float u_temp;             // -0.5..0.5
+uniform float u_vibrance;         // -0.5..0.5
 uniform float u_hueRed;           // -0.5..0.5
 uniform float u_hueYellow;        // -0.5..0.5
 uniform float u_hueGreen;         // -0.5..0.5
@@ -224,15 +229,28 @@ void main() {
     col = ycc2rgb(vec3(ty, tc));
   }
 
-  // 6. Skin-Tone-Safe Color Pop & Emotion Contrast
+  // 6. CapCut-style Exposure, Shadows/Highlights, White Balance, Vibrance & Contrast
+  if (abs(u_exposure) > 0.002) col *= exp2(u_exposure * 1.4);
+  if (abs(u_temp) > 0.002) {
+    col.r *= 1.0 + u_temp * 0.28;
+    col.b *= 1.0 - u_temp * 0.28;
+  }
+  if (abs(u_shadows) > 0.002 || abs(u_highlights) > 0.002) {
+    float lSH = luma(col);
+    float wS = smoothstep(0.55, 0.0, lSH);
+    float wH = smoothstep(0.45, 1.0, lSH);
+    col *= exp2(wS * u_shadows * 1.1 + wH * u_highlights * 0.9);
+  }
+  col = clamp(col, 0.0, 1.0);
   col = (col - 0.5) * u_contrast + 0.5;
   float l = luma(col);
   float maxCh = max(col.r, max(col.g, col.b));
   float minCh = min(col.r, min(col.g, col.b));
   float curSat = maxCh - minCh;
-  // Protect already-saturated skin/reds from oversaturating when boosting colors
-  float satBoost = mix(u_saturation, 1.0 + (u_saturation - 1.0) * 0.45, smoothstep(0.18, 0.55, curSat));
-  col = mix(vec3(l), col, satBoost);
+  // Vibrance boosts muted tones without oversaturating skin/reds
+  float vibAmt = u_vibrance * (1.0 - smoothstep(0.15, 0.65, curSat));
+  float satBoost = mix(u_saturation, 1.0 + (u_saturation - 1.0) * 0.45, smoothstep(0.18, 0.55, curSat)) + vibAmt;
+  col = clamp(mix(vec3(l), col, max(0.0, satBoost)), 0.0, 1.0);
 
   // 6b. Per-Color Gradient Control (Red, Yellow, Green, Blue, Purple) with soft gamut protection
   if (abs(u_hueRed) + abs(u_hueYellow) + abs(u_hueGreen) + abs(u_hueBlue) + abs(u_huePurple) > 0.005) {
@@ -356,6 +374,7 @@ export class WebGLVideoProcessor {
       'u_spatialDenoise', 'u_temporalDenoise', 'u_hasPrevFrame', 'u_sharpen',
       'u_impulse', 'u_flashIntensity', 'u_zoomPunch', 'u_rgbSplit', 'u_shake',
       'u_saturation', 'u_contrast', 'u_bloom',
+      'u_exposure', 'u_shadows', 'u_highlights', 'u_temp', 'u_vibrance',
       'u_hueRed', 'u_hueYellow', 'u_hueGreen', 'u_hueBlue', 'u_huePurple', 'u_deband',
       'u_compare', 'u_splitX', 'u_cropScale'
     ];
@@ -425,6 +444,11 @@ export class WebGLVideoProcessor {
     gl.uniform1f(this.uniforms.u_saturation, params.saturation);
     gl.uniform1f(this.uniforms.u_contrast, params.contrast);
     gl.uniform1f(this.uniforms.u_bloom, params.bloom);
+    gl.uniform1f(this.uniforms.u_exposure, params.exposure || 0);
+    gl.uniform1f(this.uniforms.u_shadows, params.shadows || 0);
+    gl.uniform1f(this.uniforms.u_highlights, params.highlights || 0);
+    gl.uniform1f(this.uniforms.u_temp, params.temp || 0);
+    gl.uniform1f(this.uniforms.u_vibrance, params.vibrance || 0);
     gl.uniform1f(this.uniforms.u_hueRed, params.hueRed || 0);
     gl.uniform1f(this.uniforms.u_hueYellow, params.hueYellow || 0);
     gl.uniform1f(this.uniforms.u_hueGreen, params.hueGreen || 0);

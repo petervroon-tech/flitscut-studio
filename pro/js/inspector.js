@@ -305,12 +305,20 @@
         s('🟣 Paars / Magenta', 'color.ch.4', -50, 50, 1, 0),
         s('✨ Strak verloop', 'color.deband', 0, 100, 1, 35)
       ]));
-      body.append(this.sect('Witbalans & Contrast', [s('Temperatuur', 'color.temp', -100, 100, 1, 0), s('Tint', 'color.tint', -100, 100, 1, 0), s('Contrast', 'color.contrast', -100, 100, 1, 0)]));
+      body.append(this.sect('Witbalans, Contrast & Intensiteit', [
+        s('Levendigheid', 'color.vibrance', -100, 100, 1, 0),
+        s('Temperatuur', 'color.temp', -100, 100, 1, 0),
+        s('Tint', 'color.tint', -100, 100, 1, 0),
+        s('Contrast', 'color.contrast', -100, 100, 1, 0)
+      ]));
       const lk = el('select');
       lk.append(el('option', { value: '', text: 'Kies een look…' }));
       VC.LOOKS.forEach((l, i) => lk.append(el('option', { value: i, text: l.name })));
       lk.addEventListener('change', () => { if (lk.value !== '') VC.cmd.applyLook(parseInt(lk.value, 10)); });
-      body.append(el('div', { style: { padding: '8px 12px 0' } }, el('button', { class: 'btn primary', text: '✨ Automatische kleurbalans', onclick: () => VC.cmd.autoColor() })));
+      body.append(el('div', { style: { padding: '8px 12px 0', display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+        el('button', { class: 'btn primary', text: '✨ Verbeter HD', onclick: () => VC.cmd.enhanceQuality(false) }),
+        el('button', { class: 'btn', text: '🌙 Donker / Ruis', onclick: () => VC.cmd.enhanceQuality(true) }),
+        el('button', { class: 'btn', text: '⚖️ Kleurbalans', onclick: () => VC.cmd.autoColor() })));
       body.append(this.sect('Looks', [el('div', { class: 'row2' }, el('span', { class: 'lb', text: 'Look' }), lk),
         el('button', { class: 'btn', text: 'Herstel kleur', onclick: () => { this.edit((cc) => { cc.color = VC.defaultColor(); }); this.render(); } })]));
     },
